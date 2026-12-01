@@ -166,7 +166,7 @@
 
   <label>Bible &amp; church words (Malayalam = English)</label>
   <textarea id="terms"></textarea>
-  <div class="hint">One per line. Add words the AI gets wrong. Changes apply next time you press Start.</div>
+  <div class="hint">One per line. Add words the AI gets wrong. Changes apply next time you press Start. Also built in (ask Claude to change): Pastor's words &amp; sayings, Bible people &amp; places, other-religion terms.</div>
 
   <textarea id="notes" style="display:none"></textarea>
 
@@ -405,6 +405,103 @@
     "വെളിപ്പാട് = Revelation",
   ].join("\n");
 
+  // ---------- extra word lists (built in, added on top of the list above) ----------
+  // Sent to Soniox in this order. If Soniox says the word list is too long, the page
+  // drops the LAST group first, then the next, and carries on (status shows "smaller word list").
+  const EXTRA_GROUPS = [
+    { name: "Pastor's words & sayings", terms: [
+      // how Pastor Varghese says Bible books
+      "യശയാവ് = Isaiah", "യശയ്യ = Isaiah", "യിരമ്യാവ് = Jeremiah", "സക്കരിയാവ് = Zechariah",
+      "ഉലപത്തി = Genesis", "മർക്കോസ് = Mark", "ലൂക്കോസ് = Luke", "ആവർത്തന പുസ്തകം = Deuteronomy",
+      "റോമാ ലേഖനം = Romans", "ഗലാത്യ ലേഖനം = Galatians", "ഫിലിപ്പിയ ലേഖനം = Philippians",
+      "കൊലോസ്യ ലേഖനം = Colossians", "എബ്രായ ലേഖനം = Hebrews", "അപ്പോസ്തല പ്രവൃത്തികൾ = Acts",
+      "വെളിപാട് = Revelation", "ഒന്ന് കൊരിന്ത്യർ = 1 Corinthians", "ഒന്ന് പത്രൊസ് = 1 Peter",
+      "ഒന്ന് യോഹന്നാൻ = 1 John",
+      // titles and Bible terms he uses
+      "ദൈവം തമ്പുരാൻ = the Lord God", "യേശുകർത്താവ് = the Lord Jesus", "മനുഷ്യപുത്രൻ = the Son of Man",
+      "ദൈവപുത്രൻ = the Son of God", "മശിഹ = the Messiah", "മിശിഹ = the Messiah", "ഇമ്മാനുവേൽ = Immanuel",
+      "ദാവീദ് പുത്രൻ = Son of David", "നല്ല ഇടയൻ = the Good Shepherd",
+      "സമാധാനത്തിന്റെ പ്രഭു = the Prince of Peace", "കന്യാമറിയം = the Virgin Mary",
+      "ഏകജാതനായ പുത്രൻ = the only begotten Son", "ദൈവത്തിന്റെ സുവിശേഷം = the Gospel of God",
+      "തിരുവെഴുത്തുകൾ = the Scriptures", "നിത്യജീവൻ = eternal life", "സ്വർഗ്ഗാരോഹണം = the Ascension",
+      "മുൾക്കിരീടം = the crown of thorns", "ക്രൂശിലെ ഏഴു മൊഴികൾ = the seven sayings from the cross",
+      "പറുദീസ = Paradise", "പാതാളം = Hades", "മുടിയൻ പുത്രൻ = the prodigal son",
+      "മലപ്രഭാഷണം = the Sermon on the Mount", "ഉപമകൾ = parables", "ശമര്യക്കാരി = the Samaritan woman",
+      "നല്ല ശമര്യക്കാരൻ = the Good Samaritan", "കുഷ്ഠരോഗി = leper",
+      "രക്തസ്രവക്കാരിയായ സ്ത്രീ = the woman with the issue of blood", "കൂനിയായ സ്ത്രീ = the bent-over woman",
+      "തൊങ്ങൽ = the hem of His garment", "ശതാധിപൻ = the centurion", "മഹാപുരോഹിതൻ = the high priest",
+      "സൻഹെദ്രിൻ = the Sanhedrin", "ലേവ്യൻ = Levite", "പുരോഹിതൻ = priest", "ദേവാലയം = the temple",
+      "ലോകസ്ഥാപനത്തിന് മുമ്പ് = before the foundation of the world", "നിവൃത്തി = fulfilment",
+      "മോശയുടെ ന്യായപ്രമാണം = the Law of Moses", "പാപമില്ലാത്തവൻ ആദ്യം കല്ലെറിയട്ടെ = let him who is without sin cast the first stone",
+      "സ്നേഹവന്ദനം = loving greetings", "കർത്താവ് നിങ്ങളെ അനുഗ്രഹിക്കട്ടെ = may the Lord bless you",
+      // his idioms and old sayings – translate by meaning
+      "പഞ്ചപുച്ഛം അടക്കി = humbly submitting", "മൺമറഞ്ഞു പോയവർ = those who have died",
+      "മറുമരുന്ന് = antidote", "ആദ്യന്തം ഇല്ലാത്തവൻ = the One without beginning or end",
+      "ഇന്നും എന്നേക്കും = today and forever", "ഇടർച്ചക്കല്ല് = stumbling stone",
+      "കിറുകൃത്യമായി = exactly", "കേട്ടുകേൾവി = hearsay", "ഇല്ലാക്കഥകൾ = made-up stories",
+      "കെട്ടുകഥകൾ = myths", "പാപം ലവലേശം പോലുമില്ലാതെ = without the slightest trace of sin",
+      "രംഗബോധമില്ലാത്ത കോമാളിയാണ് മരണം = death comes without warning",
+      "നിൽക്കുന്ന നിൽപ്പിൽ = just as you are", "പറഞ്ഞാലും പറഞ്ഞാലും തീരില്ല = there is no end to what could be said",
+      "വീരശൂര പരാക്രമങ്ങൾ = heroic exploits", "ഉച്ചനീചത്വങ്ങൾ = social inequalities",
+      "നരകത്തിന്റെ തീക്കൊള്ളികൾ = firebrands of hell", "തലക്കനം = pride",
+      "തൊട്ടുകൂടാത്തവൻ = untouchable", "തീണ്ടിക്കൂടാത്തവൻ = unapproachable",
+      "അർദ്ധപ്രാണനാക്കി = left half dead", "പച്ചക്ക് കൊല്ലുക = kill mercilessly",
+      "കൽക്കൂമ്പാരം = a heap of stones", "നെഞ്ചുവിരിച്ച് = standing tall",
+      "മനസ്സു മടുത്ത് = discouraged", "ചോരയുടെ മണമില്ലാതെ = without bloodshed",
+      "അതിരുകളും അതിർവരമ്പുകളും ഇല്ലാതെ = without borders or boundaries",
+      "കർമ്മകാണ്ഡങ്ങൾ = rituals", "ആചാര അനുഷ്ഠാനങ്ങൾ = customs and rituals",
+      "നേർച്ച കാഴ്ചകൾ = vows and offerings", "തീർത്ഥാടനങ്ങൾ = pilgrimages",
+      "തുല്യം വെക്കാൻ ആരുമില്ല = there is no one to compare with Him",
+      "അവനൊപ്പം പറയാൻ ഒരാളില്ല = no one can be named alongside Him", "അതുല്യൻ = unique",
+      "മനസ്സലിവ് = compassion", "പാപത്തിന്റെ കറ = the stain of sin",
+      "ലോക ചരിത്രത്തിന്റെ ഗതി മാറ്റി = changed the course of world history",
+      "സാമൂഹ്യ പരിഷ്കർത്താവ് = social reformer", "അവതാര പുരുഷൻ = an incarnation",
+      "ഭ്രാന്തന്റെ ജല്പനങ്ങൾ = the ravings of a madman", "ഉഴവുചാൽ പോലെ = like plough furrows",
+      "നീതിയും ന്യായവും കുഴിച്ചുമൂടി = trampled on justice",
+    ]},
+    { name: "Bible people & places", terms: [
+      "കയീൻ = Cain", "ഹാബേൽ = Abel", "ശേത്ത് = Seth", "ഹാനോക്ക് = Enoch", "മെഥൂശലഹ് = Methuselah",
+      "ശേം = Shem", "യാഫെത്ത് = Japheth", "നിമ്രോദ് = Nimrod", "ലോത്ത് = Lot", "ഹാഗാർ = Hagar",
+      "യിശ്മായേൽ = Ishmael", "മൽക്കീസേദെക്ക് = Melchizedek", "റിബെക്കാ = Rebekah", "ഏശാവ് = Esau",
+      "ലാബാൻ = Laban", "റാഹേൽ = Rachel", "ലേയാ = Leah", "രൂബേൻ = Reuben", "യെഹൂദാ = Judah",
+      "ലേവി = Levi", "ബെന്യാമീൻ = Benjamin", "പോത്തീഫർ = Potiphar", "മിര്യാം = Miriam",
+      "യിത്രോ = Jethro", "കാലേബ് = Caleb", "ബിലെയാം = Balaam", "രാഹാബ് = Rahab", "ദെബോരാ = Deborah",
+      "യിഫ്താഹ് = Jephthah", "ദെലീലാ = Delilah", "നൊവൊമി = Naomi", "ബോവസ് = Boaz", "ഹന്നാ = Hannah",
+      "ഏലി = Eli", "യോനാഥാൻ = Jonathan", "ഗൊല്യാത്ത് = Goliath", "ബത്ത്-ശേബ = Bathsheba",
+      "ഊരീയാവ് = Uriah", "നാഥാൻ = Nathan", "അബ്ശാലോം = Absalom", "ആഹാബ് = Ahab", "ഈസേബെൽ = Jezebel",
+      "നയമാൻ = Naaman", "ഹിസ്കീയാവ് = Hezekiah", "യോശീയാവ് = Josiah", "നെബൂഖദ്നേസർ = Nebuchadnezzar",
+      "ശദ്രക് = Shadrach", "മേശക് = Meshach", "അബേദ്-നെഗോ = Abednego", "ബേൽശസ്സർ = Belshazzar",
+      "ദാര്യാവേശ് = Darius", "കോരെശ് = Cyrus", "മൊർദ്ദെഖായി = Mordecai", "ഹാമാൻ = Haman",
+      "യെശയ്യാ പ്രവാചകൻ = the prophet Isaiah", "ഗബ്രീയേൽ = Gabriel", "മീഖായേൽ = Michael",
+      "എലീശബെത്ത് = Elizabeth", "ശിമെയോൻ = Simeon", "അന്ത്രെയാസ് = Andrew", "ഫിലിപ്പൊസ് = Philip",
+      "ബർത്തൊലൊമായി = Bartholomew", "നഥനയേൽ = Nathanael", "ശിമോൻ = Simon", "തദ്ദായി = Thaddaeus",
+      "മത്ഥിയാസ് = Matthias", "നിക്കോദേമൊസ് = Nicodemus", "സക്കായി = Zacchaeus",
+      "ബർത്തിമായി = Bartimaeus", "മഗ്ദലക്കാരത്തി മറിയ = Mary Magdalene", "യായീറൊസ് = Jairus",
+      "ബറബ്ബാസ് = Barabbas", "കയ്യഫാവ് = Caiaphas", "ഹന്നാവ് = Annas", "ഹെരോദാവ് = Herod",
+      "സ്തെഫാനൊസ് = Stephen", "ബർന്നബാസ് = Barnabas", "ശീലാസ് = Silas", "ലുദിയ = Lydia",
+      "അക്വിലാസ് = Aquila", "പ്രിസ്കില്ല = Priscilla", "അപ്പൊല്ലോസ് = Apollos", "കൊർന്നേല്യൊസ് = Cornelius",
+      "അനന്യാസ് = Ananias", "സഫീറ = Sapphira", "തബീഥാ = Tabitha", "ഫേലിക്സ് = Felix",
+      "ഫെസ്തൊസ് = Festus", "അഗ്രിപ്പാ = Agrippa", "ഒനേസിമൊസ് = Onesimus",
+      "ശമര്യ = Samaria", "യെരീഹോ = Jericho", "ഗെത്ത്ശെമന = Gethsemane", "ഒലിവുമല = the Mount of Olives",
+      "സീനായി = Sinai", "ബേഥാന്യ = Bethany", "കഫർന്നഹൂം = Capernaum", "എമ്മവുസ് = Emmaus",
+      "ദമസ്കൊസ് = Damascus", "അന്ത്യൊക്യ = Antioch", "ഏദെൻ തോട്ടം = the Garden of Eden",
+      "പത്മൊസ് = Patmos", "സൊദോം = Sodom", "ഗൊമോര = Gomorrah", "നീനെവേ = Nineveh",
+      "ചെങ്കടൽ = the Red Sea", "ഗലീലക്കടൽ = the Sea of Galilee", "യഹൂദ്യ = Judea", "യഹൂദന്മാർ = the Jews",
+      "പരീശന്മാർ = the Pharisees", "സദൂക്യർ = the Sadducees", "ശാസ്ത്രിമാർ = the scribes",
+      "ചുങ്കക്കാർ = tax collectors", "വിജാതീയർ = Gentiles",
+    ]},
+    { name: "Other religions (comparisons)", terms: [
+      "ഖുർആൻ = the Quran", "ഹദീസ് = Hadith", "അല്ലാഹു = Allah", "മുഹമ്മദ് = Muhammad",
+      "മുഹമ്മദ് നബി = the Prophet Muhammad", "നബി = the Prophet", "ആയത്ത് = verse (ayah)",
+      "സൂറത്ത് = chapter (surah)", "ഫാത്തിഹ = Al-Fatiha", "ഇസ്ലാം = Islam", "മുസ്ലീങ്ങൾ = Muslims",
+      "സുന്നികൾ = Sunnis", "ഷിയാക്കൾ = Shias", "ദഅവ = Dawah", "എക്സ് മുസ്ലീങ്ങൾ = ex-Muslims",
+      "വർഗീയത = communalism", "ശബരിമല = Sabarimala", "അയ്യപ്പൻ = Ayyappan", "ശുദ്ധികലശം = purification ritual",
+      "അസതോമ സദ്ഗമയ = lead me from untruth to truth", "ചുണയുണ്ടെങ്കിൽ = if you dare",
+      "ഒരു തരിമ്പ് പോലും = not even the slightest bit", "കൊള്ളയും കൊള്ളിവെപ്പും = looting and arson",
+      "മാനവും മര്യാദയും = dignity and decency", "വാക്കിന് വിലയുള്ളവൻ = a man of his word",
+    ]},
+  ];
+
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -620,9 +717,17 @@
   let confs = [], hiding = false;
   function recentConf() { return confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 1; }
 
-  function parseTerms() {
-    return $("terms").value.split("\n").map((l) => l.split("=")).filter((p) => p.length === 2)
+  function toPairs(lines) {
+    return lines.map((l) => l.split("=")).filter((p) => p.length === 2)
       .map(([a, b]) => ({ source: a.trim(), target: b.trim() })).filter((t) => t.source && t.target);
+  }
+  // ctxDrop = how many extra groups to leave out (counted from the end) after Soniox said "too long"
+  let ctxDrop = 0;
+  function parseTerms() {
+    const lines = $("terms").value.split("\n");
+    EXTRA_GROUPS.slice(0, EXTRA_GROUPS.length - ctxDrop).forEach((g) => lines.push(...g.terms));
+    const seen = new Set();
+    return toPairs(lines).filter((t) => (seen.has(t.source) ? false : (seen.add(t.source), true)));
   }
   function buildConfig(key) {
     const tt = parseTerms();
@@ -641,7 +746,10 @@
         ],
         text: "A pastor preaching in Malayalam at a Pentecostal church service in the UK. " +
               "He quotes the Bible often; translate Bible verses using standard English Bible wording " +
-              "and keep book names, chapter and verse numbers exact." + (notes ? " Today's sermon: " + notes : ""),
+              "and keep book names, chapter and verse numbers exact. " +
+              "He often uses Malayalam proverbs, old sayings and idioms: translate them by their meaning in natural English, not word for word. " +
+              "He preaches in teaching series, pairs Old Testament prophecies with their fulfilment in Christ, " +
+              "and sometimes compares Christianity with other religions." + (notes ? " Today's sermon: " + notes : ""),
         terms: ["Jesus", "Holy Spirit", "Hallelujah", "Amen", "Isaiah", "Peter", "Psalms", "Corinthians", "Ephesians",
                 "Milton Keynes Pentecostal Fellowship", "MKPF", "Milton Keynes", "Northampton", "Bedford", "Luton", "Kerala"]
                 .concat($("names").value.split("\n").map((n) => n.trim()).filter(Boolean)),
@@ -678,10 +786,13 @@
       recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
       recorder.ondataavailable = (e) => { if (e.data.size && ws && ws.readyState === 1) ws.send(e.data); };
       recorder.start(120);
-      setStatus("Live", "live");
+      setStatus(ctxDrop ? "Live (smaller word list)" : "Live", "live");
     };
     ws.onmessage = (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.error_code && /context is too long/i.test(msg.error_message || "") && ctxDrop < EXTRA_GROUPS.length) {
+        ctxDrop++; setStatus("Word list too long – trying a smaller one…", "err"); return; // onclose reconnects
+      }
       if (msg.error_code) { setStatus("Error " + msg.error_code + ": " + (msg.error_message || ""), "err");
         if (msg.error_code === 401 || msg.error_code === 402) { running = false; stop(); } return; }
       if (!msg.tokens) return;
