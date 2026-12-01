@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MKPF Live Sermon Captions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --size: 64px; --lines: 3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; color: #fff;
+    background: radial-gradient(ellipse at 50% 40%, #13213f 0%, #0a1226 45%, #03050b 100%);
+    font-family: "Inter", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+
+  /* ---------- Caption screen ---------- */
+  #screen { position: fixed; inset: 3vh 3vw; display: flex; flex-direction: column;
+    justify-content: var(--pos, center); padding: 6vh 5vw 11vh; overflow: hidden;
+    border: var(--frame, 3px) solid rgba(212, 175, 55, .85); border-radius: 26px;
+    box-shadow: 0 0 40px rgba(212, 175, 55, .12), inset 0 0 60px rgba(212, 175, 55, .06); }
+  #screen::before { content: ""; position: absolute; inset: 10px; border-radius: 18px;
+    border: 1px solid rgba(212, 175, 55, .28); pointer-events: none; }
+  #brand { position: fixed; bottom: calc(3vh + 22px); left: 0; right: 0; display: flex; align-items: center;
+    justify-content: center; gap: 14px; color: #d4af37; font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 30px; font-weight: 600; letter-spacing: .04em; z-index: 2; }
+  #brand .rule { width: 70px; height: 1px; background: linear-gradient(90deg, transparent, rgba(212,175,55,.7)); }
+  #brand .rule.r { transform: scaleX(-1); }
+  #brand svg { width: 18px; height: 24px; }
+  #brand img { height: 46px; width: auto; border-radius: 8px; }
+  #captions { font-size: var(--size); line-height: 1.25; font-weight: 600; letter-spacing: -.01em; position: relative; z-index: 1; }
+  #captions .s { display: block; margin-top: .3em; color: rgba(255,255,255,.42); font-size: .78em; font-weight: 500; transition: color .4s; }
+  #captions .s.last { color: #fff; font-size: 1em; font-weight: 600; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
+  #captions .s.new { animation: rise .45s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #captions .s.new { animation: none; } }
+  #captions .partial { color: #fff; opacity: .75; }
+  #idle { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Cormorant Garamond", Georgia, serif; font-size: calc(var(--size) * .62); color: rgba(212,175,55,.75);
+    text-align: center; padding: 5vw; gap: .3em; }
+  #idle small { font-family: "Inter", sans-serif; font-size: .38em; color: rgba(255,255,255,.4); letter-spacing: .02em; }
+  #status { position: fixed; top: calc(3vh + 18px); right: calc(3vw + 26px); font-size: 13px; color: rgba(255,255,255,.35); z-index: 3; }
+  #status .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    background: #555; margin-right: 6px; vertical-align: middle; }
+  #status.live .dot { background: #2ecc71; }
+  #status.err .dot { background: #e74c3c; }
+
+  /* ---------- Control panel ---------- */
+  #panel { position: fixed; top: 0; left: 0; bottom: 0; width: 420px; max-width: 100%;
+    background: #15171c; border-right: 1px solid #2a2d35; padding: 18px 20px; overflow-y: auto;
+    font-size: 14px; z-index: 10; transition: transform .25s; }
+  #panel.hidden { transform: translateX(-100%); }
+  #panel h1 { font-size: 18px; margin: 0 0 4px; }
+  #panel .sub { color: #888; margin-bottom: 16px; }
+  #panel label { display: block; margin: 14px 0 5px; color: #bbb; font-weight: 600; }
+  #panel input, #panel select, #panel textarea { width: 100%; background: #0d0e12; color: #eee;
+    border: 1px solid #333; border-radius: 6px; padding: 8px; font-size: 14px; font-family: inherit; }
+  #panel textarea { height: 130px; resize: vertical; }
+  #panel .row { display: flex; gap: 10px; }
+  #panel .row > div { flex: 1; }
+  #panel .hint { color: #777; font-size: 12px; margin-top: 4px; }
+  button { font-size: 16px; padding: 12px 16px; border-radius: 8px; border: 0; cursor: pointer;
+    font-weight: 600; }
+  #startBtn { background: #2ecc71; color: #000; width: 100%; margin-top: 18px; }
+  #startBtn.stop { background: #e74c3c; color: #fff; }
+  #clearBtn { background: #333; color: #ddd; width: 100%; margin-top: 8px; }
+  #meter { height: 8px; background: #222; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  #meter div { height: 100%; width: 0; background: #2ecc71; transition: width .1s; }
+  #controlsCard { background: #0d1530; border: 1px solid rgba(212,175,55,.35); border-radius: 10px;
+    padding: 12px 14px; margin: 4px 0 6px; line-height: 2; font-size: 14px; color: #ddd; }
+  #controlsCard kbd { display: inline-block; min-width: 54px; text-align: center; background: #1d2747; color: #d4af37;
+    border: 1px solid #39466e; border-radius: 6px; padding: 1px 8px; margin-right: 10px; font: 600 13px "Inter", sans-serif; }
+  #advanced { margin-top: 16px; border-top: 1px solid #2a2d35; padding-top: 8px; }
+  #advanced summary { cursor: pointer; color: #bbb; font-weight: 600; padding: 6px 0; }
+  #toggle { position: fixed; bottom: 10px; right: 10px; z-index: 11; background: #222; color: #888;
+    font-size: 12px; padding: 6px 10px; opacity: .4; }
+  #toggle:hover { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="brand"><span class="rule"></span><img id="logoImg" alt="" style="display:none"><span id="brandText">Milton Keynes Pentecostal Fellowship</span><span class="rule r"></span></div>
+<div id="screen">
+  <div id="captions"></div>
+</div>
+<div id="idle">Welcome<small>Live English translation will appear here</small></div>
+<div id="status"><span class="dot"></span><span id="statusText">Not started</span></div>
+
+<div id="panel">
+  <h1>MKPF Live Captions</h1>
+  <div class="sub">Malayalam sermon → English</div>
+
+  <div id="controlsCard">
+    <div><kbd>Space</kbd> Start / pause / resume</div>
+    <div><kbd>F</kbd> Full screen</div>
+    <div><kbd>H</kbd> Show / hide this panel</div>
+    <div><kbd>C</kbd> Clear the screen</div>
+    <div><kbd>⌘ R</kbd> Refresh after Claude makes a change (Ctrl+R on Windows)</div>
+  </div>
+
+  <label>Audio input (choose the mixer)</label>
+  <select id="device"></select>
+  <div id="meter"><div></div></div>
+  <div class="hint">The green bar should move when someone speaks. Plug the mixer in first – it appears in this list automatically (often called "USB Audio CODEC").</div>
+
+  <div class="row">
+    <div>
+      <label>Sentences on screen</label>
+      <select id="lines">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3" selected>3</option>
+        <option value="4">4</option>
+      </select>
+    </div>
+    <div>
+      <label>Text size</label>
+      <select id="size">
+        <option value="56">Medium</option>
+        <option value="72">Large</option>
+        <option value="88" selected>Extra large</option>
+        <option value="104">Huge</option>
+        <option value="120">Maximum</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>Text position</label>
+      <select id="pos">
+        <option value="center" selected>Middle</option>
+        <option value="flex-end">Bottom</option>
+        <option value="flex-start">Top</option>
+      </select>
+    </div>
+    <div>
+      <label>Border</label>
+      <select id="frame">
+        <option value="0px">None</option>
+        <option value="2px">Thin</option>
+        <option value="3px" selected>Normal</option>
+        <option value="6px">Thick</option>
+      </select>
+    </div>
+  </div>
+
+  <details id="advanced">
+  <summary>More settings</summary>
+  <label>Skip when unsure</label>
+  <select id="unsure">
+    <option value="0">Off – show everything</option>
+    <option value="0.60">Light</option>
+    <option value="0.70" selected>Normal</option>
+    <option value="0.80">Strict</option>
+  </select>
+  <div class="hint">Hides parts the AI didn't hear clearly (songs, mumbling, noise). They are still kept in the transcript.</div>
+
+  <label>Church name / logo</label>
+  <input id="brandName" placeholder="Shown at the bottom (leave empty to hide)">
+  <input id="logoFile" type="file" accept="image/*" style="margin-top:6px">
+  <button id="logoClear" style="background:#333;color:#ddd;width:100%;margin-top:6px;padding:8px">Remove logo</button>
+
+  <label>Church member names (one per line)</label>
+  <textarea id="names" style="height:90px" placeholder="Loaded from the private GitHub list once the GitHub token is saved"></textarea>
+  <div class="hint">Helps the AI spell names correctly. Comes from the private GitHub list (ask Claude to change it). Never part of the public page.</div>
+
+  <label>Bible &amp; church words (Malayalam = English)</label>
+  <textarea id="terms"></textarea>
+  <div class="hint">One per line. Add words the AI gets wrong. Changes apply next time you press Start.</div>
+
+  <textarea id="notes" style="display:none"></textarea>
+
+  <label>Spelling fixes (shown wrong = correct)</label>
+  <textarea id="fixes" style="height:70px"></textarea>
+  <div class="hint">Corrects the English on screen, e.g. North Hampton = Northampton.</div>
+
+  <label>Soniox API key</label>
+  <input id="apiKey" type="password" placeholder="Paste your key from console.soniox.com" autocomplete="off">
+  <div class="hint">Saved in this browser only.</div>
+
+  <label>GitHub token (for transcripts)</label>
+  <input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off">
+  <div class="hint" id="ghHint">Saved in this browser only. Lets the page save transcripts to the private GitHub repository and load the names list.</div>
+  </details>
+
+  <button id="startBtn">Start captions</button>
+  <button id="clearBtn">Clear screen</button>
+  <button id="folderBtn" style="background:#333;color:#ddd;width:100%;margin-top:8px">Choose transcript folder</button>
+  <div class="hint" id="folderHint">Pick Documents › MKPF Captions › Transcripts (one time).</div>
+  <button id="saveBtn" style="background:#2d6cdf;color:#fff;width:100%;margin-top:8px">Save transcript</button>
+  <div class="hint">Also saved automatically every few minutes and when you pause – to the folder and to GitHub.</div>
+
+
+</div>
+<button id="toggle">☰ Panel (H)</button>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const WS_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
+  const MODEL = "stt-rt-v6";
+
+  const DEFAULT_TERMS = [
+    "യേശു = Jesus",
+    "യേശുക്രിസ്തു = Jesus Christ",
+    "ക്രിസ്തു = Christ",
+    "കർത്താവ് = Lord",
+    "യഹോവ = the LORD",
+    "ദൈവം = God",
+    "പിതാവ് = the Father",
+    "പുത്രൻ = the Son",
+    "പരിശുദ്ധാത്മാവ് = Holy Spirit",
+    "ആത്മാവ് = the Spirit",
+    "ത്രിയേകദൈവം = the Triune God",
+    "ആമേൻ = Amen",
+    "ഹല്ലേലൂയ്യാ = Hallelujah",
+    "സ്തോത്രം = Praise the Lord",
+    "ദൈവത്തിന് സ്തോത്രം = Praise God",
+    "സുവിശേഷം = Gospel",
+    "കൃപ = grace",
+    "രക്ഷ = salvation",
+    "രക്ഷകൻ = Saviour",
+    "വീണ്ടെടുപ്പ് = redemption",
+    "പാപം = sin",
+    "പാപി = sinner",
+    "പാപക്ഷമ = forgiveness of sins",
+    "മാനസാന്തരം = repentance",
+    "വിശ്വാസം = faith",
+    "പ്രത്യാശ = hope",
+    "സ്നേഹം = love",
+    "നീതി = righteousness",
+    "വിശുദ്ധി = holiness",
+    "വിശുദ്ധൻ = saint",
+    "ക്രൂശ് = cross",
+    "ക്രൂശീകരണം = crucifixion",
+    "പുനരുത്ഥാനം = resurrection",
+    "രണ്ടാം വരവ് = the Second Coming",
+    "സ്വർഗ്ഗം = heaven",
+    "സ്വർഗ്ഗരാജ്യം = the kingdom of heaven",
+    "ദൈവരാജ്യം = the kingdom of God",
+    "നരകം = hell",
+    "സാത്താൻ = Satan",
+    "പിശാച് = the devil",
+    "ഭൂതം = demon",
+    "ദൂതൻ = angel",
+    "അഭിഷേകം = anointing",
+    "ആത്മസ്നാനം = baptism in the Holy Spirit",
+    "സ്നാനം = baptism",
+    "ജലസ്നാനം = water baptism",
+    "അന്യഭാഷ = speaking in tongues",
+    "ആത്മവരങ്ങൾ = gifts of the Spirit",
+    "ആത്മാവിന്റെ ഫലം = fruit of the Spirit",
+    "പ്രവചനം = prophecy",
+    "പ്രവാചകൻ = prophet",
+    "അപ്പൊസ്തലൻ = apostle",
+    "ശിഷ്യൻ = disciple",
+    "ശിഷ്യന്മാർ = disciples",
+    "ഇടയൻ = shepherd",
+    "ആട്ടിൻകുട്ടി = the Lamb",
+    "ദൈവത്തിന്റെ കുഞ്ഞാട് = the Lamb of God",
+    "കുഞ്ഞാട് = Lamb",
+    "രക്തം = blood",
+    "യാഗം = sacrifice",
+    "ഉടമ്പടി = covenant",
+    "ന്യായപ്രമാണം = the Law",
+    "കല്പന = commandment",
+    "അനുഗ്രഹം = blessing",
+    "ശാപം = curse",
+    "സൗഖ്യം = healing",
+    "അത്ഭുതം = miracle",
+    "അടയാളം = sign",
+    "പ്രാർത്ഥന = prayer",
+    "ഉപവാസം = fasting",
+    "ആരാധന = worship",
+    "സ്തുതി = praise",
+    "സാക്ഷ്യം = testimony",
+    "ദശാംശം = tithe",
+    "സ്തോത്രകാഴ്ച = offering",
+    "കർത്തൃമേശ = the Lord's Supper",
+    "തിരുവത്താഴം = Holy Communion",
+    "സഭ = church",
+    "ദൈവസഭ = Church of God",
+    "വിശ്വാസികൾ = believers",
+    "സഹോദരന്മാർ = brothers",
+    "സഹോദരിമാർ = sisters",
+    "പാസ്റ്റർ = Pastor",
+    "ദൈവവചനം = the Word of God",
+    "തിരുവചനം = the Scripture",
+    "വചനം = the Word",
+    "വേദപുസ്തകം = the Bible",
+    "ബൈബിൾ = the Bible",
+    "പഴയനിയമം = Old Testament",
+    "പുതിയനിയമം = New Testament",
+    "അദ്ധ്യായം = chapter",
+    "വാക്യം = verse",
+    "മുള്ളും പറക്കാരയും = thorns and briers",
+    "ഇസ്രായേൽ = Israel",
+    "യിസ്രായേൽ = Israel",
+    "യെരൂശലേം = Jerusalem",
+    "യെരുശലേം = Jerusalem",
+    "ബേത്ലഹേം = Bethlehem",
+    "നസറെത്ത് = Nazareth",
+    "ഗലീല = Galilee",
+    "യോർദ്ദാൻ = Jordan",
+    "മിസ്രയീം = Egypt",
+    "ബാബേൽ = Babylon",
+    "സീയോൻ = Zion",
+    "കനാൻ = Canaan",
+    "ഗൊൽഗോഥാ = Golgotha",
+    "കാൽവരി = Calvary",
+    "കാനാ = Cana",
+    "കാനാവിലെ കല്യാണം = the wedding at Cana",
+    "അബ്രാഹാം = Abraham",
+    "യിസ്ഹാക്ക് = Isaac",
+    "യാക്കോബ് = Jacob",
+    "യോസേഫ് = Joseph",
+    "മോശെ = Moses",
+    "അഹരോൻ = Aaron",
+    "യോശുവ = Joshua",
+    "ദാവീദ് = David",
+    "ശലോമോൻ = Solomon",
+    "ശൗൽ = Saul",
+    "ശമൂവേൽ = Samuel",
+    "ഏലീയാവ് = Elijah",
+    "എലീശാ = Elisha",
+    "ദാനീയേൽ = Daniel",
+    "ഇയ്യോബ് = Job",
+    "നോഹ = Noah",
+    "ആദാം = Adam",
+    "ഹവ്വ = Eve",
+    "സാറാ = Sarah",
+    "രൂത്ത് = Ruth",
+    "എസ്ഥേർ = Esther",
+    "ഗിദെയോൻ = Gideon",
+    "ശിംശോൻ = Samson",
+    "യോനാ = Jonah",
+    "മറിയ = Mary",
+    "യോഹന്നാൻ സ്നാപകൻ = John the Baptist",
+    "പത്രൊസ് = Peter",
+    "പൗലൊസ് = Paul",
+    "തോമസ് = Thomas",
+    "ലാസർ = Lazarus",
+    "മാർത്ത = Martha",
+    "യൂദാ ഈസ്കര്യോത്താ = Judas Iscariot",
+    "പീലാത്തോസ് = Pilate",
+    "ഫറവോൻ = Pharaoh",
+    "ഉല്പത്തി = Genesis",
+    "പുറപ്പാട് = Exodus",
+    "ലേവ്യപുസ്തകം = Leviticus",
+    "സംഖ്യാപുസ്തകം = Numbers",
+    "ആവർത്തനം = Deuteronomy",
+    "ന്യായാധിപന്മാർ = Judges",
+    "1 ശമൂവേൽ = 1 Samuel",
+    "2 ശമൂവേൽ = 2 Samuel",
+    "1 രാജാക്കന്മാർ = 1 Kings",
+    "2 രാജാക്കന്മാർ = 2 Kings",
+    "രാജാക്കന്മാർ = Kings",
+    "ദിനവൃത്താന്തം = Chronicles",
+    "എസ്രാ = Ezra",
+    "നെഹെമ്യാവ് = Nehemiah",
+    "സങ്കീർത്തനങ്ങൾ = Psalms",
+    "സങ്കീർത്തനം = Psalm",
+    "സദൃശവാക്യങ്ങൾ = Proverbs",
+    "സഭാപ്രസംഗി = Ecclesiastes",
+    "ഉത്തമഗീതം = Song of Songs",
+    "യെശയ്യാവ് = Isaiah",
+    "യിരെമ്യാവ് = Jeremiah",
+    "വിലാപങ്ങൾ = Lamentations",
+    "യെഹെസ്കേൽ = Ezekiel",
+    "ഹോശേയ = Hosea",
+    "യോവേൽ = Joel",
+    "ആമോസ് = Amos",
+    "ഓബദ്യാവ് = Obadiah",
+    "മീഖാ = Micah",
+    "നഹൂം = Nahum",
+    "ഹബക്കൂക് = Habakkuk",
+    "സെഫന്യാവ് = Zephaniah",
+    "ഹഗ്ഗായി = Haggai",
+    "സെഖര്യാവ് = Zechariah",
+    "മലാഖി = Malachi",
+    "മത്തായി = Matthew",
+    "മർക്കൊസ് = Mark",
+    "ലൂക്കൊസ് = Luke",
+    "യോഹന്നാൻ = John",
+    "അപ്പൊസ്തലപ്രവൃത്തികൾ = Acts",
+    "പ്രവൃത്തികൾ = Acts",
+    "റോമർ = Romans",
+    "1 കൊരിന്ത്യർ = 1 Corinthians",
+    "2 കൊരിന്ത്യർ = 2 Corinthians",
+    "കൊരിന്ത്യർ = Corinthians",
+    "ഗലാത്യർ = Galatians",
+    "എഫെസ്യർ = Ephesians",
+    "ഫിലിപ്പിയർ = Philippians",
+    "കൊലൊസ്സ്യർ = Colossians",
+    "തെസ്സലൊനീക്യർ = Thessalonians",
+    "തിമൊഥെയൊസ് = Timothy",
+    "തീത്തൊസ് = Titus",
+    "ഫിലേമോൻ = Philemon",
+    "എബ്രായർ = Hebrews",
+    "യാക്കോബ് എഴുതിയ ലേഖനം = James",
+    "1 പത്രൊസ് = 1 Peter",
+    "2 പത്രൊസ് = 2 Peter",
+    "1 യോഹന്നാൻ = 1 John",
+    "യൂദാ = Jude",
+    "വെളിപ്പാട് = Revelation",
+  ].join("\n");
+
+  // ---------- CLAUDE OVERRIDES ----------
+  // Claude edits this block when you ask for a change in chat. When "version" changes,
+  // these values replace whatever is saved in Chrome, the next time the page is refreshed.
+  const OVERRIDES = {
+    version: 2,
+    size: "88",        // 56 Medium, 72 Large, 88 Extra large, 104 Huge, 120 Maximum
+    lines: "3",        // sentences on screen
+    pos: "center",     // center = middle, flex-end = bottom, flex-start = top
+    frame: "3px",      // 0px none, 2px thin, 3px normal, 6px thick
+    brandName: "Milton Keynes Pentecostal Fellowship",
+    unsure: "0.70",    // skip-when-unsure: 0 off, 0.60 light, 0.70 normal, 0.80 strict
+  };
+
+  // ---------- settings ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("mkpf_" + k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("mkpf_" + k, v); } catch {} },
+  };
+  if (store.get("ovv", "") !== String(OVERRIDES.version)) {
+    for (const [k, v] of Object.entries(OVERRIDES)) if (k !== "version") store.set(k, v);
+    store.set("sizev", "2");
+    store.set("ovv", String(OVERRIDES.version));
+  }
+  $("apiKey").value = store.get("key", "");
+  $("ghToken").value = store.get("ghToken", "");
+  $("ghToken").addEventListener("change", () => { store.set("ghToken", $("ghToken").value.trim()); loadPrivate(); });
+  if (store.get("termsv", "") !== "3") { store.set("terms", DEFAULT_TERMS); store.set("termsv", "3"); }
+  $("terms").value = store.get("terms", DEFAULT_TERMS);
+  $("notes").value = store.get("notes", "");
+  $("lines").value = store.get("lines", "3");
+  $("size").value = store.get("size", "88");
+  const DEFAULT_FIXES = ["Canaan's wedding = the wedding at Cana", "Orthampile = Northampton", "North Hampton = Northampton"].join("\n"); // personal fixes live in the private repo
+  if (store.get("fixesv", "") !== "1") { store.set("fixes", DEFAULT_FIXES); store.set("fixesv", "1"); }
+  $("fixes").value = store.get("fixes", DEFAULT_FIXES);
+  $("fixes").addEventListener("change", () => { store.set("fixes", $("fixes").value); render(); });
+  $("unsure").value = store.get("unsure", "0.70");
+  $("pos").value = store.get("pos", "center");
+  $("frame").value = store.get("frame", "3px");
+  const DEFAULT_NAMES = ""; // real list lives in the private repo (settings/names.txt)
+  if (store.get("namesv", "") !== "1") { store.set("names", DEFAULT_NAMES); store.set("namesv", "1"); }
+  $("names").value = store.get("names", DEFAULT_NAMES);
+  $("brandName").value = store.get("brandName", "Milton Keynes Pentecostal Fellowship");
+  const savedLogo = store.get("logo", "");
+  function showLogo(src) { $("logoImg").src = src || ""; $("logoImg").style.display = src ? "block" : "none"; }
+  showLogo(savedLogo);
+  $("logoFile").addEventListener("change", (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { store.set("logo", r.result); showLogo(r.result); };
+    r.readAsDataURL(f);
+  });
+  $("logoClear").onclick = () => { store.set("logo", ""); showLogo(""); };
+  ["unsure", "pos", "frame", "names", "brandName"].forEach((id) =>
+    $(id).addEventListener("change", () => { store.set(id, $(id).value.trim()); applyView(); }));
+  ["apiKey", "terms", "notes", "lines", "size"].forEach((id) =>
+    $(id).addEventListener("change", () => { store.set(id === "apiKey" ? "key" : id, $(id).value.trim()); applyView(); }));
+
+  function applyView() {
+    document.documentElement.style.setProperty("--size", $("size").value + "px");
+    document.documentElement.style.setProperty("--pos", $("pos").value);
+    document.documentElement.style.setProperty("--frame", $("frame").value);
+    $("brandText").textContent = $("brandName").value.trim();
+    $("brand").style.display = $("brandName").value.trim() ? "flex" : "none";
+    render();
+  }
+
+  // ---------- private GitHub repo (names, fixes, transcripts) ----------
+  const GH_REPO = "vineethalexander/mkpf-transcripts";
+  const GH_API = "https://api.github.com/repos/" + GH_REPO + "/contents/";
+  function ghHeaders() { return { Authorization: "Bearer " + store.get("ghToken", ""), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }; }
+  function b64(text) { const bytes = new TextEncoder().encode(text); let bin = ""; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return btoa(bin); }
+  function unb64(b) { const bin = atob(b.replace(/\s/g, "")); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); }
+  async function ghGet(path) {
+    const r = await fetch(GH_API + path + "?t=" + Date.now(), { headers: ghHeaders(), cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); return { text: unb64(j.content || ""), sha: j.sha };
+  }
+  async function loadPrivate() {
+    if (!store.get("ghToken", "")) { $("ghHint").textContent = "No GitHub token yet – transcripts save to the folder only."; return; }
+    try {
+      const n = await ghGet("settings/names.txt"); $("names").value = n.text.trim(); store.set("names", n.text.trim());
+      const f = await ghGet("settings/fixes.txt");
+      const local = DEFAULT_FIXES.split("\n");
+      const merged = f.text.trim().split("\n").concat(local.filter((l) => !f.text.includes(l))).join("\n");
+      $("fixes").value = merged; store.set("fixes", merged);
+      $("ghHint").textContent = "GitHub connected ✓ – names and spelling fixes loaded; transcripts will be saved there.";
+      render();
+    } catch (e) { $("ghHint").textContent = "GitHub problem (" + e.message + ") – check the token. Transcripts still save to the folder."; }
+  }
+  let ghSha = {}, ghLastBody = "";
+  async function ghSave(name, body) {
+    if (!store.get("ghToken", "") || body === ghLastBody) return false;
+    const path = "transcripts/" + name;
+    const put = () => fetch(GH_API + path, { method: "PUT", headers: ghHeaders(),
+      body: JSON.stringify({ message: "Transcript " + name, content: b64(body), sha: ghSha[path] }) });
+    try {
+      let r = await put();
+      if (r.status === 409 || r.status === 422) { try { ghSha[path] = (await ghGet(path)).sha; } catch {} r = await put(); }
+      if (!r.ok) throw new Error(r.status);
+      ghSha[path] = (await r.json()).content.sha; ghLastBody = body; return true;
+    } catch (e) { $("ghHint").textContent = "Couldn't save to GitHub (" + e.message + ") – will try again. Folder copy is kept."; return false; }
+  }
+  loadPrivate();
+
+  // ---------- devices + level meter ----------
+  let previewStream = null, audioCtx = null, analyser = null;
+  async function listDevices() {
+    try {
+      // ask permission once so device names show
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach((t) => t.stop());
+    } catch (e) { setStatus("Microphone permission needed", "err"); }
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+    const saved = store.get("device", "");
+    $("device").innerHTML = devs.map((d, i) =>
+      `<option value="${d.deviceId}">${d.label || "Input " + (i + 1)}</option>`).join("");
+    if (devs.some((d) => d.deviceId === saved)) $("device").value = saved;
+    startPreview();
+  }
+  $("device").addEventListener("change", () => { store.set("device", $("device").value); startPreview(); });
+  navigator.mediaDevices.addEventListener("devicechange", listDevices);
+
+  function audioConstraints() {
+    return { audio: { deviceId: $("device").value ? { exact: $("device").value } : undefined,
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } };
+  }
+  function stopPreview() {
+    if (previewStream) { previewStream.getTracks().forEach((t) => t.stop()); previewStream = null; }
+    if (!running) analyser = null;
+    $("meter").firstElementChild.style.width = "0";
+  }
+  async function startPreview() {
+    if (running || $("panel").classList.contains("hidden")) return;
+    try {
+      if (previewStream) previewStream.getTracks().forEach((t) => t.stop());
+      previewStream = await navigator.mediaDevices.getUserMedia(audioConstraints());
+      attachMeter(previewStream);
+    } catch (e) { /* ignore */ }
+  }
+  function attachMeter(stream) {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 512;
+    src.connect(analyser);
+  }
+  const buf = new Uint8Array(512);
+  (function meterLoop() {
+    if (analyser) {
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $("meter").firstElementChild.style.width = Math.min(100, peak / 128 * 160) + "%";
+    }
+    requestAnimationFrame(meterLoop);
+  })();
+
+  // ---------- captions ----------
+  let finalText = "";   // confirmed English
+  let partialText = ""; // English still being worked out
+  let logMl = "", logEn = "", logStart = null; // full transcript for review
+  function render() {
+    const n = parseInt($("lines").value, 10);
+    const all = applyFixes((finalText + partialText).replace(/\s+/g, " ").trim());
+    $("idle").style.display = all ? "none" : "flex";
+    if (!all) { $("captions").innerHTML = ""; return; }
+    // split into sentences
+    let sents = all.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [all];
+    sents = sents.map((s) => s.trim()).filter(Boolean);
+    let shown = sents.slice(-n);
+    // keep a very long sentence from overflowing: show its last ~40 words
+    shown = shown.map((s) => { const w = s.split(" "); return w.length > 40 ? "… " + w.slice(-40).join(" ") : s; });
+    const lastNow = shown[shown.length - 1];
+    const firstWordsNow = lastNow.split(" ").slice(0, 3).join(" ");
+    const isNew = firstWordsNow !== render._prev;
+    render._prev = firstWordsNow;
+    $("captions").innerHTML = shown.map((s, i) =>
+      `<span class="s${i === shown.length - 1 ? " last" + (isNew ? " new" : "") : ""}">${esc(s)}</span>`).join("");
+    // trim from the top if it still does not fit the screen
+    const box = $("captions");
+    const fits = () => box.scrollHeight <= $("screen").clientHeight * 0.85;
+    while (box.children.length > 1 && !fits()) box.firstElementChild.remove();
+    // a single very long sentence: drop words from its start until it fits
+    let guard = 0;
+    while (!fits() && guard++ < 200) {
+      const el = box.firstElementChild; const w = el.textContent.replace(/^… /, "").split(" ");
+      if (w.length <= 4) break;
+      el.textContent = "… " + w.slice(Math.ceil(w.length * 0.15)).join(" ");
+    }
+    // keep memory small
+    if (finalText.length > 4000) finalText = finalText.slice(-2000);
+  }
+  function applyFixes(text) {
+    for (const line of $("fixes").value.split("\n")) {
+      const p = line.split("="); if (p.length !== 2) continue;
+      const wrong = p[0].trim(), right = p[1].trim(); if (!wrong) continue;
+      text = text.replace(new RegExp("\\b" + wrong.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), right);
+    }
+    return text;
+  }
+  function esc(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+  window.addEventListener("resize", render);
+  setInterval(() => { if (logMl || logEn) { store.set("logMl", logMl); store.set("logEn", logEn); store.set("logStart", logStart ? logStart.toISOString() : ""); } }, 20000);
+  if (store.get("logEn", "") || store.get("logMl", "")) {
+    // a previous session was not saved (page closed or refreshed) – keep it so "Save transcript" still gets it
+    logMl = store.get("logMl", ""); logEn = store.get("logEn", "");
+    const ls = store.get("logStart", ""); if (ls) logStart = new Date(ls);
+  }
+  window.__mkpfShow = (t) => { finalText = t; partialText = ""; render(); };
+
+  // ---------- Soniox streaming ----------
+  let running = false, ws = null, recorder = null, stream = null, retryTimer = null;
+  // recent hearing confidence (last ~25 spoken words); unclear stretches are hidden from the screen
+  let confs = [], hiding = false;
+  function recentConf() { return confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 1; }
+
+  function parseTerms() {
+    return $("terms").value.split("\n").map((l) => l.split("=")).filter((p) => p.length === 2)
+      .map(([a, b]) => ({ source: a.trim(), target: b.trim() })).filter((t) => t.source && t.target);
+  }
+  function buildConfig(key) {
+    const tt = parseTerms();
+    const notes = $("notes").value.trim();
+    return {
+      api_key: key,
+      model: MODEL,
+      audio_format: "auto",
+      language_hints: ["ml", "en"],
+      enable_endpoint_detection: true,
+      translation: { type: "one_way", target_language: "en" },
+      context: {
+        general: [
+          { key: "domain", value: "Christian church sermon" },
+          { key: "topic", value: "Malayalam Pentecostal preaching with Bible quotations" },
+        ],
+        text: "A pastor preaching in Malayalam at a Pentecostal church service in the UK. " +
+              "He quotes the Bible often; translate Bible verses using standard English Bible wording " +
+              "and keep book names, chapter and verse numbers exact." + (notes ? " Today's sermon: " + notes : ""),
+        terms: ["Jesus", "Holy Spirit", "Hallelujah", "Amen", "Isaiah", "Peter", "Psalms", "Corinthians", "Ephesians",
+                "Milton Keynes Pentecostal Fellowship", "MKPF", "Milton Keynes", "Northampton", "Bedford", "Luton", "Kerala"]
+                .concat($("names").value.split("\n").map((n) => n.trim()).filter(Boolean)),
+        translation_terms: tt,
+      },
+    };
+  }
+
+  async function start() {
+    const key = $("apiKey").value.trim();
+    if (!key) { alertMsg("Paste the Soniox API key first."); return; }
+    store.set("key", key);
+    running = true;
+    if (!logStart) logStart = new Date();
+    folderReady(true);
+    $("startBtn").textContent = "Stop captions"; $("startBtn").classList.add("stop");
+    if (previewStream) { previewStream.getTracks().forEach((t) => t.stop()); previewStream = null; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(audioConstraints());
+      attachMeter(stream);
+    } catch (e) { setStatus("Cannot open audio input", "err"); stop(); return; }
+    connect(key);
+    $("panel").classList.add("hidden");
+  }
+
+  function connect(key) {
+    clearTimeout(retryTimer);
+    setStatus("Connecting…");
+    ws = new WebSocket(WS_URL);
+    ws.onopen = () => {
+      ws.send(JSON.stringify(buildConfig(key)));
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus"
+                 : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
+      recorder.ondataavailable = (e) => { if (e.data.size && ws && ws.readyState === 1) ws.send(e.data); };
+      recorder.start(120);
+      setStatus("Live", "live");
+    };
+    ws.onmessage = (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.error_code) { setStatus("Error " + msg.error_code + ": " + (msg.error_message || ""), "err");
+        if (msg.error_code === 401 || msg.error_code === 402) { running = false; stop(); } return; }
+      if (!msg.tokens) return;
+      let partial = "";
+      const minConf = parseFloat($("unsure").value) || 0;
+      for (const t of msg.tokens) {
+        if (t.text === "<end>" || t.text === "<fin>") { if (t.is_final) logMl += "\n"; continue; }
+        if (t.translation_status === "translation") {
+          const clear = !minConf || recentConf() >= minConf;
+          if (t.is_final) {
+            logEn += t.text;
+            if (clear) { finalText += t.text; if (hiding) { hiding = false; } }
+            else if (!hiding) { hiding = true; logEn += " [unclear – not shown] "; }
+          } else if (clear) partial += t.text;
+        } else {
+          if (t.is_final) {
+            logMl += t.text;
+            if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift(); }
+          }
+        }
+      }
+      partialText = partial;
+      render();
+    };
+    ws.onerror = () => setStatus("Connection problem – retrying", "err");
+    ws.onclose = () => {
+      try { recorder && recorder.state !== "inactive" && recorder.stop(); } catch {}
+      recorder = null;
+      if (running) { setStatus("Reconnecting…", "err"); partialText = ""; retryTimer = setTimeout(() => connect(key), 1500); }
+    };
+  }
+
+  function stop() {
+    running = false;
+    clearTimeout(retryTimer);
+    try { recorder && recorder.state !== "inactive" && recorder.stop(); } catch {}
+    try { if (ws && ws.readyState === 1) ws.send(""); } catch {}
+    setTimeout(() => { try { ws && ws.close(); } catch {} }, 1500);
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    $("startBtn").textContent = "Start captions"; $("startBtn").classList.remove("stop");
+    if (partialText) { finalText += partialText; partialText = ""; render(); }
+    setStatus("Stopped");
+    setTimeout(saveTranscript, 1800);
+    startPreview();
+  }
+
+  // ---------- transcript folder (Chrome / Brave) ----------
+  let dirHandle = null;
+  function idb(mode, fn) {
+    return new Promise((res) => {
+      try {
+        const r = indexedDB.open("mkpf", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("kv");
+        r.onsuccess = () => { const tx = r.result.transaction("kv", mode); const q = fn(tx.objectStore("kv")); tx.oncomplete = () => res(q && q.result); tx.onerror = () => res(null); };
+        r.onerror = () => res(null);
+      } catch { res(null); }
+    });
+  }
+  idb("readonly", (st) => st.get("dir")).then((h) => { if (h) { dirHandle = h; $("folderHint").textContent = "Transcripts save to: " + h.name; } });
+  $("folderBtn").onclick = async () => {
+    if (!window.showDirectoryPicker) { $("folderHint").textContent = "Use Chrome or Brave to pick a folder. Until then transcripts go to Downloads."; return; }
+    try {
+      dirHandle = await window.showDirectoryPicker({ id: "mkpf", mode: "readwrite", startIn: "documents" });
+      await idb("readwrite", (st) => st.put(dirHandle, "dir"));
+      $("folderHint").textContent = "Transcripts save to: " + dirHandle.name;
+    } catch {}
+  };
+  async function folderReady(ask) {
+    if (!dirHandle || !dirHandle.queryPermission) return false;
+    try {
+      let p = await dirHandle.queryPermission({ mode: "readwrite" });
+      if (p !== "granted" && ask) p = await dirHandle.requestPermission({ mode: "readwrite" });
+      return p === "granted";
+    } catch { return false; }
+  }
+
+  async function saveTranscript(quiet) {
+    if (!logMl.trim() && !logEn.trim()) return;
+    const d = logStart || new Date();
+    const stamp = d.toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
+    const body = "MKPF sermon transcript – " + d.toLocaleString("en-GB") + "\n\n" +
+      "=== ENGLISH (as shown on screen) ===\n" + applyFixes(logEn).replace(/\s+/g, " ").trim().replace(/([.!?]["”’]?) /g, "$1\n") +
+      "\n\n=== MALAYALAM (what the AI heard) ===\n" + logMl.trim() + "\n\n" +
+      "=== WORD LIST USED ===\n" + $("terms").value.trim() + "\n";
+    const name = "mkpf-sermon-" + stamp + ".txt";
+    if (!quiet) { store.set("logMl", ""); store.set("logEn", ""); store.set("logStart", ""); }
+    const blob = new Blob([body], { type: "text/plain;charset=utf-8" });
+    const toGh = await ghSave(name, body);
+    if (await folderReady(false)) {
+      try {
+        const fh = await dirHandle.getFileHandle(name, { create: true });
+        const w = await fh.createWritable(); await w.write(blob); await w.close();
+        if (!quiet) setStatus("Transcript saved to " + dirHandle.name + (toGh ? " and GitHub" : "")); return;
+      } catch {}
+    }
+    if (toGh) { if (!quiet) setStatus("Transcript saved to GitHub"); return; }
+    if (quiet) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  function togglePanel(show) {
+    const hide = show === undefined ? !$("panel").classList.contains("hidden") : !show;
+    $("panel").classList.toggle("hidden", hide);
+    if (hide) stopPreview(); else startPreview();
+  }
+
+  function setStatus(text, cls) { $("statusText").textContent = text; $("status").className = cls || ""; }
+  function alertMsg(t) { setStatus(t, "err"); $("panel").classList.remove("hidden"); }
+
+  $("startBtn").onclick = () => (running ? stop() : start());
+  $("saveBtn").onclick = () => saveTranscript();
+  setInterval(() => { if (running) saveTranscript(true); }, 180000); // every 3 minutes while live
+  $("clearBtn").onclick = () => { finalText = ""; partialText = ""; render(); };
+  $("toggle").onclick = () => togglePanel();
+  document.addEventListener("keydown", (e) => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === "h") togglePanel();
+    else if (k === "c") { finalText = ""; partialText = ""; render(); }
+    else if (k === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    else if (k === " ") { e.preventDefault(); running ? stop() : start(); }
+  });
+
+  applyView();
+  listDevices();
+})();
+</script>
+</body>
+</html>
