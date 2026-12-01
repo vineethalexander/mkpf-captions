@@ -28,7 +28,7 @@
   #brand svg { width: 18px; height: 24px; }
   #brand img { height: 46px; width: auto; border-radius: 8px; }
   #captions { font-size: var(--size); line-height: 1.25; font-weight: 600; letter-spacing: -.01em; position: relative; z-index: 1; }
-  #captions .s { display: block; margin-top: .3em; color: rgba(255,255,255,.42); font-size: .78em; font-weight: 500; transition: color .4s; }
+  #captions .s { display: block; margin-bottom: .3em; color: rgba(255,255,255,.42); font-size: .78em; font-weight: 500; transition: color .4s; }
   #captions .s.last { color: #fff; font-size: 1em; font-weight: 600; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
   #captions .s.new { animation: rise .45s ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -128,9 +128,9 @@
     <div>
       <label>Text position</label>
       <select id="pos">
-        <option value="center" selected>Middle</option>
+        <option value="flex-start" selected>Top</option>
+        <option value="center">Middle</option>
         <option value="flex-end">Bottom</option>
-        <option value="flex-start">Top</option>
       </select>
     </div>
     <div>
@@ -409,10 +409,10 @@
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
   const OVERRIDES = {
-    version: 2,
+    version: 3,
     size: "88",        // 56 Medium, 72 Large, 88 Extra large, 104 Huge, 120 Maximum
     lines: "3",        // sentences on screen
-    pos: "center",     // center = middle, flex-end = bottom, flex-start = top
+    pos: "flex-start", // center = middle, flex-end = bottom, flex-start = top
     frame: "3px",      // 0px none, 2px thin, 3px normal, 6px thick
     brandName: "Milton Keynes Pentecostal Fellowship",
     unsure: "0.70",    // skip-when-unsure: 0 off, 0.60 light, 0.70 normal, 0.80 strict
@@ -579,12 +579,13 @@
     const firstWordsNow = lastNow.split(" ").slice(0, 3).join(" ");
     const isNew = firstWordsNow !== render._prev;
     render._prev = firstWordsNow;
-    $("captions").innerHTML = shown.map((s, i) =>
-      `<span class="s${i === shown.length - 1 ? " last" + (isNew ? " new" : "") : ""}">${esc(s)}</span>`).join("");
-    // trim from the top if it still does not fit the screen
+    // newest sentence on top, older ones below it
+    $("captions").innerHTML = shown.slice().reverse().map((s, i) =>
+      `<span class="s${i === 0 ? " last" + (isNew ? " new" : "") : ""}">${esc(s)}</span>`).join("");
+    // drop the oldest (bottom) sentences if it still does not fit the screen
     const box = $("captions");
     const fits = () => box.scrollHeight <= $("screen").clientHeight * 0.85;
-    while (box.children.length > 1 && !fits()) box.firstElementChild.remove();
+    while (box.children.length > 1 && !fits()) box.lastElementChild.remove();
     // a single very long sentence: drop words from its start until it fits
     let guard = 0;
     while (!fits() && guard++ < 200) {
