@@ -772,6 +772,7 @@
   let running = false, ws = null, recorder = null, stream = null, retryTimer = null;
   // recent hearing confidence (last ~25 spoken words); unclear stretches are hidden from the screen
   let confs = [], hiding = false;
+  let confStats = { n: 0, sum: 0, low: 1, hidden: 0, noConf: 0 }; // for the transcript: how sure Soniox was
   function recentConf() { return confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 1; }
 
   function toPairs(lines) {
@@ -867,12 +868,14 @@
           if (t.is_final) {
             logEn += t.text;
             if (clear) { finalText += t.text; if (hiding) { hiding = false; } }
-            else if (!hiding) { hiding = true; logEn += " [unclear – not shown] "; }
+            else if (!hiding) { hiding = true; confStats.hidden++; logEn += " [unclear – not shown] "; }
           } else if (clear) partial += t.text;
         } else {
           if (t.is_final) {
             logMl += t.text; lastAct = Date.now();
-            if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift(); }
+            if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift();
+              confStats.n++; confStats.sum += t.confidence; if (confs.length >= 10) confStats.low = Math.min(confStats.low, recentConf()); }
+            else if (t.text.trim()) confStats.noConf++;
           }
         }
       }
@@ -940,6 +943,9 @@
     const body = "MKPF sermon transcript – " + d.toLocaleString("en-GB") + "\n\n" +
       "=== ENGLISH (as shown on screen) ===\n" + applyFixes(logEn).replace(/\s+/g, " ").trim().replace(/([.!?]["”’]?) /g, "$1\n") +
       "\n\n=== MALAYALAM (what the AI heard) ===\n" + logMl.trim() + "\n\n" +
+      "=== HEARING CONFIDENCE (this page) ===\n" + (confStats.n ? "average " + (confStats.sum / confStats.n).toFixed(2) +
+        ", lowest stretch " + confStats.low.toFixed(2) + ", skip-when-unsure setting " + $("unsure").value + ", hidden " + confStats.hidden + " time(s)" : "no confidence values received") +
+        (confStats.noConf ? ", words without confidence: " + confStats.noConf : "") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
     const name = "mkpf-sermon-" + stamp + ".txt";
     if (!quiet) { store.set("logMl", ""); store.set("logEn", ""); store.set("logStart", ""); }
@@ -991,6 +997,8 @@
   document.addEventListener("mousemove", wake);
   $("saveBtn").onclick = () => saveTranscript();
   setInterval(() => { if (running) saveTranscript(true); }, 180000); // every 3 minutes while live
+  // safety: if captions were left running (forgot to pause), pause automatically after 2 h 15 min
+  setInterval(() => { if (running && runStart && Date.now() - runStart > 135 * 60 * 1000) { stop(); setStatus("Paused automatically (running over 2 hours)"); } }, 60000);
   $("clearBtn").onclick = () => { finalText = ""; partialText = ""; render(); };
   $("toggle").onclick = () => togglePanel();
   document.addEventListener("keydown", (e) => {
