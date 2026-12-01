@@ -449,7 +449,8 @@
     { name: "Pastor's words & sayings", terms: [
       // how Pastor Varghese says Bible books
       "യശയാവ് = Isaiah", "യശയ്യ = Isaiah", "യിരമ്യാവ് = Jeremiah", "സക്കരിയാവ് = Zechariah",
-      "ഉലപത്തി = Genesis", "മർക്കോസ് = Mark", "ലൂക്കോസ് = Luke", "ആവർത്തന പുസ്തകം = Deuteronomy",
+      "ഉലപത്തി = Genesis", "മീഖാ പ്രവചനം = the book of Micah", "ആവർത്തനപുസ്തകം = Deuteronomy",
+      "ഇശായി = Jesse", "ഇശായ = Jesse", "ഇശ്ശായി = Jesse", "മർക്കോസ് = Mark", "ലൂക്കോസ് = Luke", "ആവർത്തന പുസ്തകം = Deuteronomy",
       "റോമാ ലേഖനം = Romans", "ഗലാത്യ ലേഖനം = Galatians", "ഫിലിപ്പിയ ലേഖനം = Philippians",
       "കൊലോസ്യ ലേഖനം = Colossians", "എബ്രായ ലേഖനം = Hebrews", "അപ്പോസ്തല പ്രവൃത്തികൾ = Acts",
       "വെളിപാട് = Revelation", "ഒന്ന് കൊരിന്ത്യർ = 1 Corinthians", "ഒന്ന് പത്രൊസ് = 1 Peter",
@@ -570,8 +571,9 @@
   $("notes").value = store.get("notes", "");
   $("lines").value = store.get("lines", "3");
   $("size").value = store.get("size", "88");
-  const DEFAULT_FIXES = ["Canaan's wedding = the wedding at Cana", "Orthampile = Northampton", "North Hampton = Northampton"].join("\n"); // personal fixes live in the private repo
-  if (store.get("fixesv", "") !== "1") { store.set("fixes", DEFAULT_FIXES); store.set("fixesv", "1"); }
+  const DEFAULT_FIXES = ["Canaan's wedding = the wedding at Cana", "Orthampile = Northampton", "North Hampton = Northampton",
+    "Meecha = Micah", "Meekha = Micah", "Micha = Micah", "issue of bloodshed = issue of blood", "Yashaya = Isaiah", "Yeshaya = Isaiah"].join("\n"); // personal fixes live in the private repo
+  if (store.get("fixesv", "") !== "2") { store.set("fixes", DEFAULT_FIXES); store.set("fixesv", "2"); }
   $("fixes").value = store.get("fixes", DEFAULT_FIXES);
   $("fixes").addEventListener("change", () => { store.set("fixes", $("fixes").value); render(); });
   $("unsure").value = store.get("unsure", "0.70");
