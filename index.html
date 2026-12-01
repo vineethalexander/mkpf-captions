@@ -203,6 +203,7 @@
   <label>Bible &amp; church words (Malayalam = English)</label>
   <textarea id="terms"></textarea>
   <div class="hint">One per line. Add words the AI gets wrong. Changes apply next time you press Start. Also built in (ask Claude to change): Pastor's words &amp; sayings, Bible people &amp; places, other-religion terms.</div>
+  <div class="hint" id="ctxHint" style="color:#9fd3b0"></div>
 
   <textarea id="notes" style="display:none"></textarea>
 
@@ -742,12 +743,27 @@
   }
   function esc(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
   window.addEventListener("resize", render);
-  setInterval(() => { if (logMl || logEn) { store.set("logMl", logMl); store.set("logEn", logEn); store.set("logStart", logStart ? logStart.toISOString() : ""); } }, 20000);
+  // A "session" = one service. Pausing and resuming (songs) or refreshing the page keeps the same transcript file.
+  // After 2 hours with no captions, the next Start begins a NEW file, and an old unsaved session is saved on its own.
+  const NEW_SESSION_AFTER = 2 * 60 * 60 * 1000;
+  let lastAct = 0, ctxInfo = "";
+  function persistLog() { store.set("logMl", logMl); store.set("logEn", logEn);
+    store.set("logStart", logStart ? logStart.toISOString() : ""); store.set("logLast", String(lastAct)); }
+  function newSession() { logMl = ""; logEn = ""; logStart = null; lastAct = 0; ghLastBody = ""; persistLog(); }
+  setInterval(() => { if (logMl || logEn) persistLog(); }, 20000);
   if (store.get("logEn", "") || store.get("logMl", "")) {
-    // a previous session was not saved (page closed or refreshed) – keep it so "Save transcript" still gets it
+    // a previous session was not closed properly (page closed or refreshed) – keep it so it isn't lost
     logMl = store.get("logMl", ""); logEn = store.get("logEn", "");
     const ls = store.get("logStart", ""); if (ls) logStart = new Date(ls);
+    lastAct = parseInt(store.get("logLast", "0"), 10) || (logStart ? logStart.getTime() : 0);
   }
+  async function closeOldSession() {
+    if ((logMl || logEn) && Date.now() - lastAct > NEW_SESSION_AFTER) {
+      const ok = await saveTranscript(true, true);
+      if (ok) newSession();
+    }
+  }
+  setTimeout(closeOldSession, 4000); // on page load (after GitHub is connected)
   window.__mkpfShow = (t) => { finalText = t; partialText = ""; render(); };
 
   // ---------- Soniox streaming ----------
@@ -770,6 +786,8 @@
   }
   function buildConfig(key) {
     const tt = parseTerms();
+    const groups = EXTRA_GROUPS.slice(0, EXTRA_GROUPS.length - ctxDrop).map((g) => g.name);
+    ctxInfo = tt.length + " words sent to Soniox – extra lists: " + (groups.length ? groups.join(", ") : "none");
     const notes = $("notes").value.trim();
     return {
       api_key: key,
@@ -801,6 +819,7 @@
     const key = $("apiKey").value.trim();
     if (!key) { alertMsg("Paste the Soniox API key first."); return; }
     store.set("key", key);
+    await closeOldSession();
     running = true;
     if (!logStart) logStart = new Date();
     folderReady(true);
@@ -827,6 +846,7 @@
       recorder.ondataavailable = (e) => { if (e.data.size && ws && ws.readyState === 1) ws.send(e.data); };
       recorder.start(120);
       setStatus(ctxDrop ? "Live (smaller word list)" : "Live", "live");
+      $("status").title = ctxInfo; $("ctxHint").textContent = "Last start: " + ctxInfo;
     };
     ws.onmessage = (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -849,7 +869,7 @@
           } else if (clear) partial += t.text;
         } else {
           if (t.is_final) {
-            logMl += t.text;
+            logMl += t.text; lastAct = Date.now();
             if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift(); }
           }
         }
@@ -911,14 +931,14 @@
     } catch { return false; }
   }
 
-  async function saveTranscript(quiet) {
-    if (!logMl.trim() && !logEn.trim()) return;
+  async function saveTranscript(quiet, clearAfter) {
+    if (!logMl.trim() && !logEn.trim()) return false;
     const d = logStart || new Date();
     const stamp = d.toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
     const body = "MKPF sermon transcript – " + d.toLocaleString("en-GB") + "\n\n" +
       "=== ENGLISH (as shown on screen) ===\n" + applyFixes(logEn).replace(/\s+/g, " ").trim().replace(/([.!?]["”’]?) /g, "$1\n") +
       "\n\n=== MALAYALAM (what the AI heard) ===\n" + logMl.trim() + "\n\n" +
-      "=== WORD LIST USED ===\n" + $("terms").value.trim() + "\n";
+      "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
     const name = "mkpf-sermon-" + stamp + ".txt";
     if (!quiet) { store.set("logMl", ""); store.set("logEn", ""); store.set("logStart", ""); }
     const blob = new Blob([body], { type: "text/plain;charset=utf-8" });
@@ -927,15 +947,16 @@
       try {
         const fh = await dirHandle.getFileHandle(name, { create: true });
         const w = await fh.createWritable(); await w.write(blob); await w.close();
-        if (!quiet) setStatus("Transcript saved to " + dirHandle.name + (toGh ? " and GitHub" : "")); return;
+        if (!quiet) setStatus("Transcript saved to " + dirHandle.name + (toGh ? " and GitHub" : "")); return true;
       } catch {}
     }
-    if (toGh) { if (!quiet) setStatus("Transcript saved to GitHub"); return; }
-    if (quiet) return;
+    if (toGh) { if (!quiet) setStatus("Transcript saved to GitHub"); return true; }
+    if (quiet && !clearAfter) return false;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
+    return true;
   }
 
   function togglePanel(show) {
