@@ -706,6 +706,12 @@
   })();
 
   // ---------- captions ----------
+  // Words that must never appear on the church screen. Bible words (harlot, adultery, naked, hell…) are NOT here.
+  const BLOCKED_WORDS = ["intercourse", "sex", "sexy", "sexual intercourse", "porn\\w*", "orgasm\\w*", "masturbat\\w*",
+    "penis\\w*", "vagina\\w*", "condom\\w*", "rape\\w*", "raping", "fuck\\w*", "shit\\w*", "bitch\\w*", "bastard\\w*",
+    "damn", "dammit", "crap", "ass", "asses", "arse", "boobs?", "nude", "nudity", "erotic\\w*", "kinky", "horny", "slut\\w*", "whore\\w*"];
+  const BLOCKED_RE = new RegExp("\\b(" + BLOCKED_WORDS.join("|") + ")\\b", "i");
+  const blockedSeen = new Set();
   let finalText = "";   // confirmed English
   let partialText = ""; // English still being worked out
   let logMl = "", logEn = "", logStart = null; // full transcript for review
@@ -717,6 +723,9 @@
     // split into sentences
     let sents = all.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [all];
     sents = sents.map((s) => s.trim()).filter(Boolean);
+    // blocked words: a sentence containing one is never shown (still kept in the transcript for review)
+    sents = sents.filter((s) => { if (!BLOCKED_RE.test(s)) return true; if (/[.!?]["”’)]*$/.test(s)) blockedSeen.add(s); return false; });
+    if (!sents.length) { $("captions").innerHTML = ""; return; }
     let shown = sents.slice(-n);
     // keep a very long sentence from overflowing: show its last ~40 words
     shown = shown.map((s) => { const w = s.split(" "); return w.length > 40 ? "… " + w.slice(-40).join(" ") : s; });
@@ -952,6 +961,7 @@
       "=== HEARING CONFIDENCE (this page) ===\n" + (confStats.n ? "average " + (confStats.sum / confStats.n).toFixed(2) +
         ", lowest stretch " + confStats.low.toFixed(2) + ", skip-when-unsure setting " + $("unsure").value + ", hidden " + confStats.hidden + " time(s)" : "no confidence values received") +
         (confStats.noConf ? ", words without confidence: " + confStats.noConf : "") + "\n\n" +
+      "=== BLOCKED (not shown on screen) ===\n" + (blockedSeen.size ? [...blockedSeen].join("\n") : "none") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
     const name = "mkpf-sermon-" + stamp + ".txt";
     if (!quiet) { store.set("logMl", ""); store.set("logEn", ""); store.set("logStart", ""); }
