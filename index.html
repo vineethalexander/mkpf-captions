@@ -27,7 +27,8 @@
   #brand .rule { width: 70px; height: 1px; background: linear-gradient(90deg, transparent, rgba(212,175,55,.7)); }
   #brand .rule.r { transform: scaleX(-1); }
   #brand svg { width: 18px; height: 24px; }
-  #brand img { height: 46px; width: auto; border-radius: 8px; }
+  #brand img { height: 46px; width: auto; border-radius: 50%; }
+  #idleLogo { width: 2.6em; height: 2.6em; margin-bottom: .2em; filter: drop-shadow(0 0 24px rgba(212,175,55,.25)); }
   #captions { font-size: var(--size); line-height: 1.25; font-weight: 600; letter-spacing: -.01em; position: relative; z-index: 1; }
   #captions .s { display: block; margin-bottom: .3em; color: rgba(255,255,255,.42); font-size: .78em; font-weight: 500; transition: color .4s; }
   #captions .s.last { color: #fff; font-size: 1em; font-weight: 600; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
@@ -103,7 +104,7 @@
 <div id="screen">
   <div id="captions"></div>
 </div>
-<div id="idle">Welcome<small>Live English translation will appear here</small></div>
+<div id="idle"><img id="idleLogo" src="mkpf-logo.png" alt="MKPF logo">Welcome<small>Live English translation will appear here</small></div>
 <div id="bar">
   <div id="status"><span class="dot"></span><span id="statusText">Not started</span><span id="timer"></span></div>
   <div class="sep"></div>
@@ -583,16 +584,18 @@
   if (store.get("namesv", "") !== "1") { store.set("names", DEFAULT_NAMES); store.set("namesv", "1"); }
   $("names").value = store.get("names", DEFAULT_NAMES);
   $("brandName").value = store.get("brandName", "Milton Keynes Pentecostal Fellowship");
-  const savedLogo = store.get("logo", "");
-  function showLogo(src) { $("logoImg").src = src || ""; $("logoImg").style.display = src ? "block" : "none"; }
-  showLogo(savedLogo);
+  const DEFAULT_LOGO = "mkpf-logo.png"; // church logo in the repo; "none" = removed
+  function showLogo(v) { const src = v === "none" ? "" : (v || DEFAULT_LOGO);
+    $("logoImg").src = src; $("logoImg").style.display = src ? "block" : "none";
+    $("idleLogo").src = src; $("idleLogo").style.display = src ? "block" : "none"; }
+  showLogo(store.get("logo", ""));
   $("logoFile").addEventListener("change", (e) => {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
     r.onload = () => { store.set("logo", r.result); showLogo(r.result); };
     r.readAsDataURL(f);
   });
-  $("logoClear").onclick = () => { store.set("logo", ""); showLogo(""); };
+  $("logoClear").onclick = () => { store.set("logo", "none"); showLogo("none"); };
   ["unsure", "pos", "frame", "names", "brandName"].forEach((id) =>
     $(id).addEventListener("change", () => { store.set(id, $(id).value.trim()); applyView(); }));
   ["apiKey", "terms", "notes", "lines", "size"].forEach((id) =>
