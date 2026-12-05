@@ -57,7 +57,8 @@
   #micName { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #barMeter { width: 120px; height: 8px; border-radius: 4px; background: #1c2747; overflow: hidden; flex: none; }
   #barMeter div { height: 100%; width: 0; background: #34d27b; transition: width .1s; }
-  #ghState { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #ghState, #chkState { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #chkState.warn { color: #ffb4a8; font-weight: 600; }
   #bar .btns { margin-left: auto; display: flex; gap: 8px; flex: none; }
   #bar .btns button { height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid #2c3a63;
     background: transparent; color: #fff; font-size: 14px; font-weight: 500; }
@@ -66,7 +67,7 @@
   #bar #barStart.pause { background: #f5b83d; color: #2a1a00; }
   body.quiet #bar { opacity: 0; pointer-events: none; }
   body.quiet { cursor: none; }
-  @media (max-width: 900px) { #ghState, #bar .sep { display: none; } #micName { max-width: 90px; } }
+  @media (max-width: 900px) { #ghState, #chkState, #bar .sep { display: none; } #micName { max-width: 90px; } }
 
   /* ---------- Control panel ---------- */
   #panel { position: fixed; top: 0; left: 0; bottom: 0; width: 420px; max-width: 100%;
@@ -115,6 +116,8 @@
   </div>
   <div class="sep"></div>
   <div id="ghState">GitHub: not connected</div>
+  <div class="sep"></div>
+  <div id="chkState" title="Claude checks each sentence before it is shown">Claude check: off</div>
   <div class="btns">
     <button id="barClear" title="Clear the screen (C)">Clear</button>
     <button id="barSettings" title="Settings (H)">Settings</button>
@@ -191,6 +194,30 @@
     <option value="0.80">Strict</option>
   </select>
   <div class="hint">Hides parts the AI didn't hear clearly (songs, mumbling, noise). They are still kept in the transcript.</div>
+
+  <label>Claude check (each sentence checked before it is shown)</label>
+  <div class="row">
+    <div>
+      <select id="check">
+        <option value="off" selected>Off</option>
+        <option value="on">On</option>
+      </select>
+    </div>
+    <div>
+      <select id="checkWait" title="If Claude takes longer than this, the sentence is skipped (never shown unchecked)">
+        <option value="1500">Skip after 1.5 s</option>
+        <option value="2000" selected>Skip after 2 s</option>
+        <option value="3000">Skip after 3 s</option>
+        <option value="5000">Skip after 5 s</option>
+      </select>
+    </div>
+  </div>
+  <div class="hint">When on: nothing appears until Claude has checked it. Correct → shown; small mistake → corrected; wrong meaning → not shown. A slow check (internet) skips that sentence. Changes apply next time you press Start.</div>
+  <label>Claude API key</label>
+  <input id="claudeKey" type="password" placeholder="sk-ant-… (key &quot;MKPF Caption Check&quot; from platform.claude.com)" autocomplete="off">
+  <div class="hint">Saved in this browser only.</div>
+  <button id="checkTest" style="background:#333;color:#ddd;width:100%;margin-top:6px;padding:8px">Test Claude check</button>
+  <div class="hint" id="chkHint"></div>
 
   <label>Church name / logo</label>
   <input id="brandName" placeholder="Shown at the bottom (leave empty to hide)">
@@ -766,7 +793,8 @@
   let lastAct = 0, ctxInfo = "";
   function persistLog() { store.set("logMl", logMl); store.set("logEn", logEn);
     store.set("logStart", logStart ? logStart.toISOString() : ""); store.set("logLast", String(lastAct)); }
-  function newSession() { logMl = ""; logEn = ""; logStart = null; lastAct = 0; ghLastBody = ""; persistLog(); }
+  function newSession() { logMl = ""; logEn = ""; logStart = null; lastAct = 0; ghLastBody = ""; persistLog();
+    chkLog = []; chkStats = { n: 0, ok: 0, fixed: 0, hidden: 0, timeout: 0, error: 0, ms: 0, maxMs: 0, cost: 0 }; }
   setInterval(() => { if (logMl || logEn) persistLog(); }, 20000);
   if (store.get("logEn", "") || store.get("logMl", "")) {
     // a previous session was not closed properly (page closed or refreshed) – keep it so it isn't lost
@@ -782,6 +810,126 @@
   }
   setTimeout(closeOldSession, 4000); // on page load (after GitHub is connected)
   window.__mkpfShow = (t) => { finalText = t; partialText = ""; render(); };
+
+  // ---------- Claude check (each sentence checked by Claude before it is shown) ----------
+  // Off by default. When on, Soniox's English is held back; each complete sentence goes to Claude
+  // (Haiku) with the Malayalam that was heard. OK → shown, FIX → corrected version shown, HIDE → not shown.
+  // A check that is slower than the "Skip after" time, or fails, is NOT shown (never shown unchecked).
+  const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+  const CLAUDE_MODEL = "claude-haiku-5-5";
+  const PRICE_IN = 0.10, PRICE_OUT = 0.50; // USD per million tokens (Haiku 5.5)
+  const CHECK_RULES = [
+    "You check live English captions of a Malayalam sermon at a Pentecostal church (Milton Keynes Pentecostal Fellowship, UK; Pastor Varghese Samuel) before they appear on the church projector. Children and visitors read them.",
+    "Speech recognition heard the Malayalam; a machine translated it to English. You get the recent Malayalam (it may also contain the sentences just before or after), the English already shown, and ONE English sentence to check.",
+    "Reply with exactly one line, nothing else:",
+    "OK  – the meaning is right (small grammar or style issues are fine; do not polish).",
+    "FIX: <corrected sentence>  – a word or detail is wrong and the Malayalam clearly shows the right one: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it one natural sentence close to the original, use the standard English Bible wording for quoted verses, and never add anything the pastor did not say.",
+    "HIDE: <short reason>  – the meaning is wrong or garbled and you cannot fix it confidently, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen.",
+    "When unsure between OK and HIDE, choose HIDE: showing nothing is better than showing a wrong meaning. Do not hide a sentence only because the Malayalam for it is missing from the window – then judge whether the English makes sense in the sermon.",
+    "Use the word list below for Bible names, books and the pastor's usual words.",
+  ].join("\n");
+  let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
+  const chkDone = new Map(); let shownTail = [], chkLog = [];
+  let chkStats = { n: 0, ok: 0, fixed: 0, hidden: 0, timeout: 0, error: 0, ms: 0, maxMs: 0, cost: 0 };
+  $("claudeKey").value = store.get("claudeKey", "");
+  $("check").value = store.get("check", "off");
+  $("checkWait").value = store.get("checkWait", "2000");
+  $("claudeKey").addEventListener("change", () => store.set("claudeKey", $("claudeKey").value.trim()));
+  $("check").addEventListener("change", () => { store.set("check", $("check").value); showCheckState(); });
+  $("checkWait").addEventListener("change", () => store.set("checkWait", $("checkWait").value));
+  let checkActive = false; // fixed for the whole run (set at Start)
+  function buildCheckSystem() {
+    const words = parseTerms().map((t) => t.source + " = " + t.target).join("\n");
+    const names = $("names").value.split("\n").map((n) => n.trim()).filter(Boolean).join(", ");
+    chkSystem = [{ type: "text", cache_control: { type: "ephemeral" },
+      text: CHECK_RULES + "\n\nWORD LIST (Malayalam = English):\n" + words + (names ? "\n\nCHURCH MEMBER NAMES: " + names : "") }];
+  }
+  function showCheckState() {
+    const el = $("chkState"); el.classList.remove("warn");
+    if (chkErrStreak >= 3) { el.textContent = "Claude check failing – captions hidden"; el.classList.add("warn"); return; }
+    if ($("check").value !== "on") { el.textContent = "Claude check: off"; return; }
+    el.textContent = chkLast === null ? "Claude check: on" : "Claude ✓ " + (chkLast / 1000).toFixed(1) + " s";
+    if (chkStats.n) $("chkHint").textContent = "This session: " + chkStats.n + " checked – " + chkStats.ok + " OK, " + chkStats.fixed + " corrected, " +
+      chkStats.hidden + " hidden, " + (chkStats.timeout + chkStats.error) + " skipped (slow/failed). Average " +
+      (chkStats.ms / chkStats.n / 1000).toFixed(1) + " s, slowest " + (chkStats.maxMs / 1000).toFixed(1) + " s. Cost ≈ $" + chkStats.cost.toFixed(4);
+  }
+  function endPunct(s) { s = s.replace(/\s+/g, " ").trim(); return s && !/[.!?]["”’)]*$/.test(s) ? s + "." : s; }
+  async function checkSentence(en, ml, prev, test) {
+    const t0 = performance.now();
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), parseInt($("checkWait").value, 10) || 2000);
+    const user = "MALAYALAM HEARD (most recent):\n" + (ml || "(none)") + "\n\nENGLISH ALREADY SHOWN:\n" + (prev || "(none)") +
+      "\n\nSENTENCE TO CHECK:\n" + en;
+    let res;
+    try {
+      const r = await fetch(CLAUDE_URL, { method: "POST", signal: ctl.signal, headers: {
+        "content-type": "application/json", "x-api-key": store.get("claudeKey", ""), "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 200, temperature: 0, system: chkSystem,
+          messages: [{ role: "user", content: user }] }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+      const u = j.usage || {};
+      const tin = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1;
+      if (!test) chkStats.cost += (tin * PRICE_IN + (u.output_tokens || 0) * PRICE_OUT) / 1e6;
+      const line = (j.content || []).map((c) => c.text || "").join("").trim().split("\n")[0].trim();
+      if (/^OK\b/i.test(line)) res = { verdict: "OK", show: en };
+      else if (/^FIX:/i.test(line) && endPunct(line.replace(/^FIX:\s*/i, ""))) res = { verdict: "FIX", show: endPunct(line.replace(/^FIX:\s*/i, "")) };
+      else res = { verdict: "HIDE", reason: line.replace(/^HIDE:?\s*/i, "") || "no clear answer" };
+      chkErrStreak = 0;
+    } catch (e) {
+      res = e.name === "AbortError" ? { verdict: "TIMEOUT" } : { verdict: "ERROR", reason: e.message };
+      if (res.verdict === "ERROR") chkErrStreak++;
+    } finally { clearTimeout(timer); }
+    res.ms = Math.round(performance.now() - t0);
+    if (!test) {
+      chkLast = res.ms; chkStats.n++; chkStats.ms += res.ms; chkStats.maxMs = Math.max(chkStats.maxMs, res.ms);
+      const v = res.verdict;
+      if (v === "OK") chkStats.ok++; else if (v === "FIX") chkStats.fixed++; else if (v === "HIDE") chkStats.hidden++;
+      else if (v === "TIMEOUT") chkStats.timeout++; else chkStats.error++;
+      const tm = new Date().toLocaleTimeString("en-GB");
+      if (v === "FIX") chkLog.push(tm + " CORRECTED: " + en + "\n      → " + res.show);
+      else if (v === "HIDE") chkLog.push(tm + " HIDDEN (" + res.reason + "): " + en);
+      else if (v === "TIMEOUT") chkLog.push(tm + " SKIPPED (slower than " + $("checkWait").value / 1000 + " s): " + en);
+      else if (v === "ERROR") chkLog.push(tm + " SKIPPED (error: " + res.reason + "): " + en);
+      if (chkErrStreak >= 3) wake();
+      showCheckState();
+    }
+    return res;
+  }
+  function queueSentence(en) {
+    en = endPunct(en); if (!en) return;
+    const seq = chkSeq++;
+    checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" ")).then((r) => { chkDone.set(seq, r); flushChecked(); });
+  }
+  function flushChecked() { // show results in the order the sentences were spoken
+    while (chkDone.has(chkNext)) {
+      const r = chkDone.get(chkNext); chkDone.delete(chkNext); chkNext++;
+      if (r.show) { finalText += " " + r.show; shownTail.push(r.show); if (shownTail.length > 2) shownTail.shift(); }
+    }
+    render();
+  }
+  function addToEnBuf(text) {
+    enBuf += text;
+    let m;
+    while ((m = enBuf.match(/^([\s\S]*?[.!?]["”’)]*)(?=\s|$)/))) { queueSentence(m[1]); enBuf = enBuf.slice(m[1].length); }
+    if (enBuf.trim().split(/\s+/).length > 45) flushEnBuf(); // very long sentence without a full stop
+    clearTimeout(enBufTimer);
+    if (enBuf.trim()) enBufTimer = setTimeout(flushEnBuf, 2500); // pastor paused mid-sentence
+  }
+  function flushEnBuf() { clearTimeout(enBufTimer); if (enBuf.trim()) queueSentence(enBuf); enBuf = ""; }
+  $("checkTest").onclick = async () => {
+    if (!$("claudeKey").value.trim()) { $("chkHint").textContent = "Paste the Claude API key first."; return; }
+    store.set("claudeKey", $("claudeKey").value.trim());
+    $("chkHint").textContent = "Testing…";
+    buildCheckSystem();
+    const en = "I wrote to you in my article not to have intercourse with sexually immoral people.";
+    const r = await checkSentence(en, "ദുർനടപ്പുകാരോട് സംസർഗ്ഗം അരുത് എന്ന് ഞാൻ എന്റെ ലേഖനത്തിൽ നിങ്ങൾക്ക് എഴുതിയിരുന്നു.", "", true);
+    $("chkHint").textContent = "Test sentence: \"" + en + "\" → " +
+      (r.verdict === "FIX" ? "corrected to \"" + r.show + "\"" : r.verdict === "OK" ? "OK" : r.verdict === "HIDE" ? "hidden (" + r.reason + ")" :
+       r.verdict === "TIMEOUT" ? "too slow – skipped" : "error: " + r.reason) + " in " + (r.ms / 1000).toFixed(1) + " s." +
+      (r.verdict === "TIMEOUT" ? " (The first check is often slower; try again.)" : "");
+  };
+  showCheckState();
 
   // ---------- Soniox streaming ----------
   let running = false, ws = null, recorder = null, stream = null, retryTimer = null;
@@ -837,6 +985,10 @@
     const key = $("apiKey").value.trim();
     if (!key) { alertMsg("Paste the Soniox API key first."); return; }
     store.set("key", key);
+    checkActive = $("check").value === "on";
+    if (checkActive && !$("claudeKey").value.trim()) { alertMsg("Paste the Claude API key, or switch Claude check off."); return; }
+    if (checkActive) { store.set("claudeKey", $("claudeKey").value.trim()); buildCheckSystem(); chkErrStreak = 0; }
+    showCheckState();
     await closeOldSession();
     running = true;
     if (!logStart) logStart = new Date();
@@ -863,7 +1015,7 @@
       recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
       recorder.ondataavailable = (e) => { if (e.data.size && ws && ws.readyState === 1) ws.send(e.data); };
       recorder.start(120);
-      setStatus(ctxDrop ? "Live (smaller word list)" : "Live", "live");
+      setStatus((ctxDrop ? "Live (smaller word list)" : "Live") + (checkActive ? " · checked" : ""), "live");
       $("status").title = ctxInfo; $("ctxHint").textContent = "Last start: " + ctxInfo;
     };
     ws.onmessage = (ev) => {
@@ -882,9 +1034,9 @@
           const clear = !minConf || recentConf() >= minConf;
           if (t.is_final) {
             logEn += t.text;
-            if (clear) { finalText += t.text; if (hiding) { hiding = false; } }
-            else if (!hiding) { hiding = true; confStats.hidden++; logEn += " [unclear – not shown] "; }
-          } else if (clear) partial += t.text;
+            if (clear) { if (checkActive) addToEnBuf(t.text); else finalText += t.text; if (hiding) { hiding = false; } }
+            else if (!hiding) { hiding = true; confStats.hidden++; logEn += " [unclear – not shown] "; if (checkActive) { enBuf = ""; clearTimeout(enBufTimer); } }
+          } else if (clear && !checkActive) partial += t.text; // with Claude check on, nothing unchecked is shown
         } else {
           if (t.is_final) {
             logMl += t.text; lastAct = Date.now();
@@ -915,7 +1067,8 @@
     stream = null;
     $("startBtn").textContent = "Start captions"; $("startBtn").classList.remove("stop");
     $("barStart").textContent = "Resume (Space)"; $("barStart").classList.remove("pause"); runStart = 0; $("timer").textContent = ""; wake();
-    if (partialText) { finalText += partialText; partialText = ""; render(); }
+    if (checkActive) { partialText = ""; setTimeout(flushEnBuf, 1500); } // last words arrive after the pause
+    else if (partialText) { finalText += partialText; partialText = ""; render(); }
     setStatus("Paused");
     setTimeout(saveTranscript, 1800);
     startPreview();
@@ -962,6 +1115,11 @@
         ", lowest stretch " + confStats.low.toFixed(2) + ", skip-when-unsure setting " + $("unsure").value + ", hidden " + confStats.hidden + " time(s)" : "no confidence values received") +
         (confStats.noConf ? ", words without confidence: " + confStats.noConf : "") + "\n\n" +
       "=== BLOCKED (not shown on screen) ===\n" + (blockedSeen.size ? [...blockedSeen].join("\n") : "none") + "\n\n" +
+      "=== CLAUDE CHECK ===\n" + (chkStats.n ? "On. ENGLISH above is Soniox's version; the screen showed Claude's corrections below and left out hidden/skipped sentences.\n" +
+        chkStats.n + " checked – " + chkStats.ok + " OK, " + chkStats.fixed + " corrected, " + chkStats.hidden + " hidden, " +
+        chkStats.timeout + " too slow, " + chkStats.error + " errors. Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
+        (chkStats.maxMs / 1000).toFixed(2) + " s, skip after " + $("checkWait").value / 1000 + " s. Cost ≈ $" + chkStats.cost.toFixed(4) + "\n" +
+        (chkLog.length ? chkLog.join("\n") : "no changes") : "off") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
     const name = "mkpf-sermon-" + stamp + ".txt";
     if (!quiet) { store.set("logMl", ""); store.set("logEn", ""); store.set("logStart", ""); }
