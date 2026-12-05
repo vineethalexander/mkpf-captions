@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-05-d"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-05-e"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -845,6 +845,7 @@
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
     "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma). For a PART, a FIX may only swap the wrong words (a name, number, Bible word or reversed meaning) – keep everything else exactly as it is, never reorder or rewrite it, and never bring in words from other parts of the sentence. If a part needs more than that, HIDE it.",
     "Change as few words as possible in any FIX. Never repeat words that are already on screen.",
+    "Bible references: keep book, chapter and verse numbers exactly as the pastor said them in the Malayalam, even if you think another verse fits better. Only fix a number when the English differs from the number he said (e.g. he said 53-ന്റെ 5 and the English dropped the 5).",
     "If the start of the sentence is already on screen, you only check the REST: a FIX must contain only the rest, never repeat the start.",
     "A FIX of a whole sentence is a complete sentence that starts with a capital letter and keeps its opening words (e.g. \"Now,\", \"But\"); do not cut its start off. Do not repeat what is already shown, and if nothing needs changing reply OK, not FIX.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
@@ -862,6 +863,7 @@
     "A fix that makes no sense: \"…and satisfies them in clear water\" → FIX: …yet He is with clear water (WRONG: if you cannot make it clear, HIDE).",
     "Copying from a nearby sentence: \"But she goes from there as a new person.\" → FIX: …then they turned them into a heap of stones. (WRONG: that came from the sentence before; this sentence was fine → OK.)",
     "Expanding a short piece: \"should study Jesus.\" → FIX: We should study Jesus like all founders of religions, like human beings… (WRONG: added words → OK or HIDE).",
+    "Changing the verse he said: Malayalam \"മത്തായിയുടെ സുവിശേഷം 27-ാം അധ്യായത്തിന്റെ 5-ാം വാക്യം\", English \"its fulfilment is in Matthew 27:5.\" → FIX: …Matthew 27:9 (WRONG: he said 27:5 → OK).",
     "Cutting a part down to almost nothing: \"In his own experience, being condemned to be killed,\" → FIX: he (WRONG: answer OK).",
   ].join("\n");
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
@@ -960,6 +962,9 @@
   }
   function queueSentence(en, part) {
     en = part ? en.replace(/\s+/g, " ").trim() : endPunct(en); if (!en || !/\p{L}/u.test(en)) return; // nothing but punctuation – skip
+    // a bare reference piece like "verse 7." or "chapter 13," – numbers Soniox heard; show it as it is
+    if (/^(and |in |of )?(verses?|chapters?)\s+\d+([-–]\d+)?["”’)]*[.,;:]?$/i.test(en.trim())) {
+      const seq0 = chkSeq++; chkDone.set(seq0, { verdict: "OK", show: en }); flushChecked(); return; }
     const seq = chkSeq++;
     recentEn.push(en); if (recentEn.length > 5) recentEn.shift(); // nearby pieces (shown or not) – a fix must not copy from them
     // if the last shown text was an unfinished part (ends in a comma etc.), this piece continues it
