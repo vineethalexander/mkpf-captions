@@ -829,6 +829,7 @@
     "Never show a wrong meaning. But do not hide something just because it is awkward, or because its Malayalam is missing from the window – then judge whether the English makes sense in the sermon.",
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
     "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma).",
+    "If the start of the sentence is already on screen, you only check the REST: a FIX must contain only the rest, never repeat the start.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
     "Use the word list below for Bible names, books and the pastor's usual words.",
   ].join("\n");
@@ -858,11 +859,12 @@
       (chkStats.ms / chkStats.n / 1000).toFixed(1) + " s, slowest " + (chkStats.maxMs / 1000).toFixed(1) + " s. Cost ≈ $" + chkStats.cost.toFixed(4);
   }
   function endPunct(s) { s = s.replace(/\s+/g, " ").trim(); return s && !/[.!?,;:—–-]["”’)]*$/.test(s) ? s + "." : s; } // a part ending in a comma etc. stays as it is
-  async function checkSentence(en, ml, prev, test, part) {
+  async function checkSentence(en, ml, prev, test, part, cont) {
     const t0 = performance.now();
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), parseInt($("checkWait").value, 10) || 2000);
     const user = "MALAYALAM HEARD (most recent):\n" + (ml || "(none)") + "\n\nENGLISH ALREADY SHOWN:\n" + (prev || "(none)") +
-      (part ? "\n\nPART OF A LONGER SENTENCE (he is still speaking – judge only this part):\n" : "\n\nSENTENCE TO CHECK:\n") + en;
+      (cont ? "\n\nTHE START OF THIS SENTENCE IS ALREADY ON SCREEN (do not repeat it): " + cont : "") +
+      (part ? "\n\nPART OF A LONGER SENTENCE (he is still speaking – judge only this part):\n" : cont ? "\n\nREST OF THE SENTENCE TO CHECK (a FIX must contain only this rest):\n" : "\n\nSENTENCE TO CHECK:\n") + en;
     let res;
     try {
       const r = await fetch(CLAUDE_URL, { method: "POST", signal: ctl.signal, headers: {
@@ -908,7 +910,9 @@
   function queueSentence(en, part) {
     en = part ? en.replace(/\s+/g, " ").trim() : endPunct(en); if (!en || !/\p{L}/u.test(en)) return; // nothing but punctuation – skip
     const seq = chkSeq++;
-    checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" "), false, part).then((r) => { chkDone.set(seq, r); flushChecked(); });
+    // if the last shown text was an unfinished part (ends in a comma etc.), this piece continues it
+    const last = shownTail[shownTail.length - 1] || "", cont = /[,;:—–]["”’)]*$/.test(last) ? last : "";
+    checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" "), false, part, cont).then((r) => { chkDone.set(seq, r); flushChecked(); });
   }
   function flushChecked() { // show results in the order the sentences were spoken
     while (chkDone.has(chkNext)) {
