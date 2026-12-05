@@ -837,6 +837,7 @@
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
     "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma).",
     "If the start of the sentence is already on screen, you only check the REST: a FIX must contain only the rest, never repeat the start.",
+    "A FIX of a whole sentence is a complete sentence that starts with a capital letter and keeps its opening words (e.g. \"Now,\", \"But\"); do not cut its start off. Do not repeat what is already shown, and if nothing needs changing reply OK, not FIX.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
     "Use the word list below for Bible names, books and the pastor's usual words.",
   ].join("\n");
@@ -889,7 +890,8 @@
       else if (/^FIX:/i.test(line) && line.replace(/^FIX:\s*/i, "").trim()) {
         let fx = line.replace(/^FIX:\s*/i, "").trim();
         if (part && !/[.!?]["”’)]*$/.test(en)) fx = fx.replace(/\.$/, ""); // a part stays open so the rest joins it on screen
-        res = { verdict: "FIX", show: part ? fx : endPunct(fx) };
+        if (!part && !cont) fx = fx.charAt(0).toUpperCase() + fx.slice(1); // a new sentence starts with a capital
+        res = fx === en ? { verdict: "OK", show: en } : { verdict: "FIX", show: part ? fx : endPunct(fx) };
       }
       else res = { verdict: "HIDE", reason: line.replace(/^HIDE:?\s*/i, "") || "no clear answer" };
       chkErrStreak = 0;
