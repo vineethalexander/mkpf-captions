@@ -213,6 +213,13 @@
     </div>
   </div>
   <div class="hint">When on: nothing appears until Claude has checked it. Correct → shown; small mistake → corrected; wrong meaning → not shown. A slow check (internet) skips that sentence. Changes apply next time you press Start.</div>
+  <label>Reading time (with Claude check on)</label>
+  <select id="readTime">
+    <option value="0">Off – show each sentence as soon as it is ready</option>
+    <option value="250" selected>Normal – long sentences stay longer</option>
+    <option value="350">Slow – for younger children</option>
+  </select>
+  <div class="hint">The newest sentence stays on top for at least 2 s (longer for long sentences, up to 7 s) before the next one replaces it. If the pastor speaks without a break, captions may fall a little behind, but never more than about 8 s.</div>
   <label>Claude API key</label>
   <input id="claudeKey" type="password" placeholder="sk-ant-… (key &quot;MKPF Caption Check&quot; from platform.claude.com)" autocomplete="off">
   <div class="hint">Saved in this browser only.</div>
@@ -914,12 +921,32 @@
     const last = shownTail[shownTail.length - 1] || "", cont = /[,;:—–]["”’)]*$/.test(last) ? last : "";
     checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" "), false, part, cont).then((r) => { chkDone.set(seq, r); flushChecked(); });
   }
-  function flushChecked() { // show results in the order the sentences were spoken
+  function flushChecked() { // results go on screen in the order the sentences were spoken
     while (chkDone.has(chkNext)) {
       const r = chkDone.get(chkNext); chkDone.delete(chkNext); chkNext++;
-      if (r.show) { finalText += " " + r.show; shownTail.push(r.show); if (shownTail.length > 2) shownTail.shift(); }
+      if (r.show) { shownTail.push(r.show); if (shownTail.length > 2) shownTail.shift(); dispQ.push({ t: r.show, at: Date.now() }); }
     }
-    render();
+    pump();
+  }
+  // Reading time: a new sentence waits until the one on top has been readable long enough.
+  // Parts of the same long sentence join it straight away. Never more than ~8 s behind.
+  let dispQ = [], curStart = 0, curHold = 0, curText = "", lastShown = "", pumpTimer = null;
+  $("readTime").value = store.get("readTime", "250");
+  $("readTime").addEventListener("change", () => { store.set("readTime", $("readTime").value); pump(); });
+  function holdFor(t) { const ms = parseFloat($("readTime").value) || 0; if (!ms) return 0;
+    return Math.min(7000, Math.max(2000, t.split(/\s+/).length * ms)); }
+  function pump() {
+    clearTimeout(pumpTimer);
+    while (dispQ.length) {
+      const it = dispQ[0], now = Date.now();
+      const isCont = /[,;:—–]["”’)]*$/.test(lastShown); // continues the sentence already on top
+      if (isCont || now >= curStart + curHold || now - it.at > 8000) {
+        dispQ.shift(); finalText += " " + it.t; lastShown = it.t;
+        if (isCont) { curText += " " + it.t; curHold = holdFor(curText); }
+        else { curStart = now; curText = it.t; curHold = holdFor(it.t); }
+        render();
+      } else { pumpTimer = setTimeout(pump, curStart + curHold - now + 20); return; }
+    }
   }
   function addToEnBuf(text) {
     enBuf += text;
@@ -1170,7 +1197,7 @@
 
   $("startBtn").onclick = () => (running ? stop() : start());
   $("barStart").onclick = () => (running ? stop() : start());
-  $("barClear").onclick = () => { finalText = ""; partialText = ""; render(); };
+  $("barClear").onclick = () => { finalText = ""; partialText = ""; dispQ = []; render(); };
   $("barSettings").onclick = () => togglePanel();
   // mic name in the bar
   function showMic() { const o = $("device").selectedOptions[0]; $("micName").textContent = o ? o.textContent.replace(/\s*\(.*?\)\s*/g, " ").trim() : "Microphone"; }
@@ -1190,14 +1217,14 @@
   setInterval(() => { if (running) saveTranscript(true); }, 180000); // every 3 minutes while live
   // safety: if captions were left running (forgot to pause), pause automatically after 2 h 15 min
   setInterval(() => { if (running && runStart && Date.now() - runStart > 135 * 60 * 1000) { stop(); setStatus("Paused automatically (running over 2 hours)"); } }, 60000);
-  $("clearBtn").onclick = () => { finalText = ""; partialText = ""; render(); };
+  $("clearBtn").onclick = () => { finalText = ""; partialText = ""; dispQ = []; render(); };
   $("toggle").onclick = () => togglePanel();
   document.addEventListener("keydown", (e) => {
     wake();
     if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
     const k = e.key.toLowerCase();
     if (k === "h") togglePanel();
-    else if (k === "c") { finalText = ""; partialText = ""; render(); }
+    else if (k === "c") { finalText = ""; partialText = ""; dispQ = []; render(); }
     else if (k === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
     else if (k === " ") { e.preventDefault(); running ? stop() : start(); }
   });
