@@ -829,13 +829,14 @@
     "You check live English captions of a Malayalam sermon at a Pentecostal church (Milton Keynes Pentecostal Fellowship, UK; Pastor Varghese Samuel) before they appear on the church projector. Children and visitors read them.",
     "Speech recognition heard the Malayalam; a machine translated it to English. You get the recent Malayalam (it may also contain the sentences just before or after), the English already shown, and ONE piece of English to check – a whole sentence, or a PART of a long sentence that is still being spoken.",
     "Reply with exactly one line, nothing else:",
-    "OK  – the meaning is right. Clumsy wording, small grammar slips or a plain style are fine: do not polish.",
+    "OK  – the meaning is right. Clumsy wording, small grammar slips or a plain style are fine: do not polish. If you would only word it more nicely, the answer is OK.",
     "FIX: <corrected text>  – something is wrong and the Malayalam clearly shows the right version: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it close to the original and natural, use the standard English Bible wording for quoted verses.",
     "FIX can also SHORTEN: if only part of it is clear and right, give just that part as a shorter, simpler sentence you are sure of (e.g. keep \"Pilate passed judgment to please the Jews\" and drop an unclear half). Prefer this to HIDE – gaps on the screen break the flow.",
     "HIDE: <reason under 10 words>  – only when the meaning would be wrong and nothing reliable can be kept, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen.",
     "Never show a wrong meaning. But do not hide something just because it is awkward, or because its Malayalam is missing from the window – then judge whether the English makes sense in the sermon.",
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
-    "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma).",
+    "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma). For a PART, a FIX may only swap the wrong words (a name, number, Bible word or reversed meaning) – keep everything else exactly as it is, never reorder or rewrite it, and never bring in words from other parts of the sentence. If a part needs more than that, HIDE it.",
+    "Change as few words as possible in any FIX. Never repeat words that are already on screen.",
     "If the start of the sentence is already on screen, you only check the REST: a FIX must contain only the rest, never repeat the start.",
     "A FIX of a whole sentence is a complete sentence that starts with a capital letter and keeps its opening words (e.g. \"Now,\", \"But\"); do not cut its start off. Do not repeat what is already shown, and if nothing needs changing reply OK, not FIX.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
@@ -866,6 +867,13 @@
       chkStats.hidden + " hidden, " + (chkStats.timeout + chkStats.error) + " skipped (slow/failed). Average " +
       (chkStats.ms / chkStats.n / 1000).toFixed(1) + " s, slowest " + (chkStats.maxMs / 1000).toFixed(1) + " s. Cost ≈ $" + chkStats.cost.toFixed(4);
   }
+  // true if the correction copies 5 words in a row that are already on screen (and were not in the original piece)
+  function repeatsShown(fx, en, shown) {
+    const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+    const f = norm(fx), e = " " + norm(en).join(" ") + " ", sh = " " + norm(shown || "").join(" ") + " ";
+    for (let i = 0; i + 5 <= f.length; i++) { const g = " " + f.slice(i, i + 5).join(" ") + " "; if (sh.includes(g) && !e.includes(g)) return true; }
+    return false;
+  }
   function endPunct(s) { s = s.replace(/\s+/g, " ").trim(); return s && !/[.!?,;:—–-]["”’)]*$/.test(s) ? s + "." : s; } // a part ending in a comma etc. stays as it is
   async function checkSentence(en, ml, prev, test, part, cont) {
     const t0 = performance.now();
@@ -892,6 +900,7 @@
         if (part && !/[.!?]["”’)]*$/.test(en)) fx = fx.replace(/\.$/, ""); // a part stays open so the rest joins it on screen
         if (!part && !cont) fx = fx.charAt(0).toUpperCase() + fx.slice(1); // a new sentence starts with a capital
         res = fx === en ? { verdict: "OK", show: en } : { verdict: "FIX", show: part ? fx : endPunct(fx) };
+        if (res.verdict === "FIX" && repeatsShown(fx, en, prev)) res = { verdict: "HIDE", reason: "correction repeated text already on screen" };
       }
       else res = { verdict: "HIDE", reason: line.replace(/^HIDE:?\s*/i, "") || "no clear answer" };
       chkErrStreak = 0;
@@ -926,7 +935,7 @@
   function flushChecked() { // results go on screen in the order the sentences were spoken
     while (chkDone.has(chkNext)) {
       const r = chkDone.get(chkNext); chkDone.delete(chkNext); chkNext++;
-      if (r.show) { shownTail.push(r.show); if (shownTail.length > 2) shownTail.shift(); dispQ.push({ t: r.show, at: Date.now() }); }
+      if (r.show) { shownTail.push(r.show); if (shownTail.length > 3) shownTail.shift(); dispQ.push({ t: r.show, at: Date.now() }); }
     }
     pump();
   }
