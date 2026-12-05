@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-05-b"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-05-c"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -849,6 +849,18 @@
     "A FIX of a whole sentence is a complete sentence that starts with a capital letter and keeps its opening words (e.g. \"Now,\", \"But\"); do not cut its start off. Do not repeat what is already shown, and if nothing needs changing reply OK, not FIX.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
     "Use the word list below for Bible names, books and the pastor's usual words.",
+    "",
+    "EXAMPLES of good answers (from earlier sermons):",
+    "\"Father, for you must forgive them because you know what they are doing.\" → FIX: Father, forgive them, for they know not what they do.",
+    "\"The last, no, another word of the Lord is 'fulfillment.'\" → FIX: The last, no, another word of the Lord is \"It is finished.\"",
+    "\"I thirst for what Christ says.\" (Malayalam: Christ says \"I thirst\") → FIX: Christ says, \"I thirst.\"",
+    "\"Seven, seventy times.\" → FIX: Seventy times seven.",
+    "\"He betrayed Him for 30 silver coins.\" → OK",
+    "\"Above Christ's cross a heading had been written.\" → OK (right meaning; do not reword)",
+    "EXAMPLES of BAD answers – never do this:",
+    "Adding words he did not say: \"He was given bitter water to drink, was fulfilled.\" → FIX: They gave Him vinegar mixed with gall to drink, as it is written in Scripture… (WRONG: \"as it is written in Scripture\" was added). Right: FIX: \"They gave Him sour wine to drink\" was fulfilled.",
+    "A fix that makes no sense: \"…and satisfies them in clear water\" → FIX: …yet He is with clear water (WRONG: if you cannot make it clear, HIDE).",
+    "Cutting a part down to almost nothing: \"In his own experience, being condemned to be killed,\" → FIX: he (WRONG: answer OK).",
   ].join("\n");
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
   const chkDone = new Map(); let shownTail = [], chkLog = [];
