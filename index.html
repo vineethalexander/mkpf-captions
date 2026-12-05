@@ -820,15 +820,16 @@
   const PRICE_IN = 0.10, PRICE_OUT = 0.50; // USD per million tokens (Haiku 5.5)
   const CHECK_RULES = [
     "You check live English captions of a Malayalam sermon at a Pentecostal church (Milton Keynes Pentecostal Fellowship, UK; Pastor Varghese Samuel) before they appear on the church projector. Children and visitors read them.",
-    "Speech recognition heard the Malayalam; a machine translated it to English. You get the recent Malayalam (it may also contain the sentences just before or after), the English already shown, and ONE English sentence to check.",
+    "Speech recognition heard the Malayalam; a machine translated it to English. You get the recent Malayalam (it may also contain the sentences just before or after), the English already shown, and ONE piece of English to check – a whole sentence, or a PART of a long sentence that is still being spoken.",
     "Reply with exactly one line, nothing else:",
-    "OK  – the meaning is right (small grammar or style issues are fine; do not polish).",
-    "FIX: <corrected sentence>  – a word or detail is wrong and the Malayalam clearly shows the right one: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it one natural sentence close to the original, use the standard English Bible wording for quoted verses, and never add anything the pastor did not say.",
-    "HIDE: <short reason>  – the meaning is wrong or garbled and you cannot fix it confidently, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen.",
-    "A FIX covers only what THIS sentence says: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, and never write anything the pastor did not say in this sentence. If the fixed sentence would not make sense on its own, choose HIDE.",
+    "OK  – the meaning is right. Clumsy wording, small grammar slips or a plain style are fine: do not polish.",
+    "FIX: <corrected text>  – something is wrong and the Malayalam clearly shows the right version: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it close to the original and natural, use the standard English Bible wording for quoted verses.",
+    "FIX can also SHORTEN: if only part of it is clear and right, give just that part as a shorter, simpler sentence you are sure of (e.g. keep \"Pilate passed judgment to please the Jews\" and drop an unclear half). Prefer this to HIDE – gaps on the screen break the flow.",
+    "HIDE: <reason under 10 words>  – only when the meaning would be wrong and nothing reliable can be kept, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen.",
+    "Never show a wrong meaning. But do not hide something just because it is awkward, or because its Malayalam is missing from the window – then judge whether the English makes sense in the sermon.",
+    "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
+    "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma).",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
-    "When unsure between OK and HIDE, choose HIDE: showing nothing is better than showing a wrong meaning. Do not hide a sentence only because the Malayalam for it is missing from the window – then judge whether the English makes sense in the sermon.",
-    "Keep a HIDE reason under 10 words.",
     "Use the word list below for Bible names, books and the pastor's usual words.",
   ].join("\n");
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
@@ -857,11 +858,11 @@
       (chkStats.ms / chkStats.n / 1000).toFixed(1) + " s, slowest " + (chkStats.maxMs / 1000).toFixed(1) + " s. Cost ≈ $" + chkStats.cost.toFixed(4);
   }
   function endPunct(s) { s = s.replace(/\s+/g, " ").trim(); return s && !/[.!?,;:—–-]["”’)]*$/.test(s) ? s + "." : s; } // a part ending in a comma etc. stays as it is
-  async function checkSentence(en, ml, prev, test) {
+  async function checkSentence(en, ml, prev, test, part) {
     const t0 = performance.now();
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), parseInt($("checkWait").value, 10) || 2000);
     const user = "MALAYALAM HEARD (most recent):\n" + (ml || "(none)") + "\n\nENGLISH ALREADY SHOWN:\n" + (prev || "(none)") +
-      "\n\nSENTENCE TO CHECK:\n" + en;
+      (part ? "\n\nPART OF A LONGER SENTENCE (he is still speaking – judge only this part):\n" : "\n\nSENTENCE TO CHECK:\n") + en;
     let res;
     try {
       const r = await fetch(CLAUDE_URL, { method: "POST", signal: ctl.signal, headers: {
@@ -876,7 +877,11 @@
       if (!test) chkStats.cost += (tin * PRICE_IN + (u.output_tokens || 0) * PRICE_OUT) / 1e6;
       const line = (j.content || []).map((c) => c.text || "").join("").trim().split("\n")[0].trim();
       if (/^OK\b/i.test(line)) res = { verdict: "OK", show: en };
-      else if (/^FIX:/i.test(line) && endPunct(line.replace(/^FIX:\s*/i, ""))) res = { verdict: "FIX", show: endPunct(line.replace(/^FIX:\s*/i, "")) };
+      else if (/^FIX:/i.test(line) && line.replace(/^FIX:\s*/i, "").trim()) {
+        let fx = line.replace(/^FIX:\s*/i, "").trim();
+        if (part && !/[.!?]["”’)]*$/.test(en)) fx = fx.replace(/\.$/, ""); // a part stays open so the rest joins it on screen
+        res = { verdict: "FIX", show: part ? fx : endPunct(fx) };
+      }
       else res = { verdict: "HIDE", reason: line.replace(/^HIDE:?\s*/i, "") || "no clear answer" };
       chkErrStreak = 0;
     } catch (e) {
@@ -890,8 +895,9 @@
       if (v === "OK") chkStats.ok++; else if (v === "FIX") chkStats.fixed++; else if (v === "HIDE") chkStats.hidden++;
       else if (v === "TIMEOUT") chkStats.timeout++; else chkStats.error++;
       const tm = new Date().toLocaleTimeString("en-GB");
-      if (v === "FIX") chkLog.push(tm + " CORRECTED: " + en + "\n      → " + res.show);
-      else if (v === "HIDE") chkLog.push(tm + " HIDDEN (" + res.reason + "): " + en);
+      if (part) chkStats.parts = (chkStats.parts || 0) + 1;
+      if (v === "FIX") chkLog.push(tm + " CORRECTED" + (part ? " (part)" : "") + ": " + en + "\n      → " + res.show);
+      else if (v === "HIDE") chkLog.push(tm + " HIDDEN" + (part ? " (part)" : "") + " (" + res.reason + "): " + en);
       else if (v === "TIMEOUT") chkLog.push(tm + " SKIPPED (slower than " + $("checkWait").value / 1000 + " s): " + en);
       else if (v === "ERROR") chkLog.push(tm + " SKIPPED (error: " + res.reason + "): " + en);
       if (chkErrStreak >= 3) wake();
@@ -899,10 +905,10 @@
     }
     return res;
   }
-  function queueSentence(en) {
-    en = endPunct(en); if (!en || !/\p{L}/u.test(en)) return; // nothing but punctuation – skip
+  function queueSentence(en, part) {
+    en = part ? en.replace(/\s+/g, " ").trim() : endPunct(en); if (!en || !/\p{L}/u.test(en)) return; // nothing but punctuation – skip
     const seq = chkSeq++;
-    checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" ")).then((r) => { chkDone.set(seq, r); flushChecked(); });
+    checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" "), false, part).then((r) => { chkDone.set(seq, r); flushChecked(); });
   }
   function flushChecked() { // show results in the order the sentences were spoken
     while (chkDone.has(chkNext)) {
@@ -915,7 +921,10 @@
     enBuf += text;
     let m;
     while ((m = enBuf.match(/^([\s\S]*?[.!?]["”’)]*)(?=\s|$)/))) { queueSentence(m[1]); enBuf = enBuf.slice(m[1].length); }
-    if (enBuf.trim().split(/\s+/).length > 45) flushEnBuf(); // very long sentence without a full stop
+    // long sentence: once it has ~12 words and reaches a comma (or similar), check and show that part now;
+    // the rest follows on the same line as he speaks
+    const words = enBuf.trim() ? enBuf.trim().split(/\s+/).length : 0;
+    if ((words >= 12 && /[,;:—–]["”’)]*\s*$/.test(enBuf)) || words > 30) { clearTimeout(enBufTimer); queueSentence(enBuf, true); enBuf = ""; }
     clearTimeout(enBufTimer);
     // pastor paused mid-sentence: send what we have. If it ends in a comma/colon/dash, the rest is usually coming, so wait longer
     if (enBuf.trim()) enBufTimer = setTimeout(flushEnBuf, /[,;:—–-]["”’)]*\s*$/.test(enBuf) ? 6000 : 2500);
@@ -1121,7 +1130,7 @@
       "=== BLOCKED (not shown on screen) ===\n" + (blockedSeen.size ? [...blockedSeen].join("\n") : "none") + "\n\n" +
       "=== CLAUDE CHECK ===\n" + (chkStats.n ? "On. ENGLISH above is Soniox's version; the screen showed Claude's corrections below and left out hidden/skipped sentences.\n" +
         chkStats.n + " checked – " + chkStats.ok + " OK, " + chkStats.fixed + " corrected, " + chkStats.hidden + " hidden, " +
-        chkStats.timeout + " too slow, " + chkStats.error + " errors. Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
+        chkStats.timeout + " too slow, " + chkStats.error + " errors" + (chkStats.parts ? " (" + chkStats.parts + " were parts of long sentences)" : "") + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
         (chkStats.maxMs / 1000).toFixed(2) + " s, skip after " + $("checkWait").value / 1000 + " s. Cost ≈ $" + chkStats.cost.toFixed(4) + "\n" +
         (chkLog.length ? chkLog.join("\n") : "no changes") : "off") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
