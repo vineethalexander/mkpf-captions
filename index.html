@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-05-a"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-05-b"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -884,6 +884,10 @@
     for (let i = 0; i + 5 <= f.length; i++) { const g = " " + f.slice(i, i + 5).join(" ") + " "; if (sh.includes(g) && !e.includes(g)) return true; }
     return false;
   }
+  function keptShare(fx, en) { // share of the original words still in the correction
+    const w = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+    const o = w(en), f = new Set(w(fx)); return o.length ? o.filter((x) => f.has(x)).length / o.length : 1;
+  }
   function endPunct(s) { s = s.replace(/\s+/g, " ").trim(); return s && !/[.!?,;:—–-]["”’)]*$/.test(s) ? s + "." : s; } // a part ending in a comma etc. stays as it is
   async function checkSentence(en, ml, prev, test, part, cont) {
     const t0 = performance.now();
@@ -911,6 +915,8 @@
         if (!part && !cont) fx = fx.charAt(0).toUpperCase() + fx.slice(1); // a new sentence starts with a capital
         res = fx === en ? { verdict: "OK", show: en } : { verdict: "FIX", show: part ? fx : endPunct(fx) };
         if (res.verdict === "FIX" && repeatsShown(fx, en, prev)) res = { verdict: "HIDE", reason: "correction repeated text already on screen" };
+        // a part may only have a few words swapped; a big rewrite of a part is not trusted
+        if (res.verdict === "FIX" && part && keptShare(fx, en) < 0.5) res = { verdict: "HIDE", reason: "part was rewritten too much" };
       }
       else res = { verdict: "HIDE", reason: line.replace(/^HIDE:?\s*/i, "") || "no clear answer" };
       chkErrStreak = 0;
@@ -966,7 +972,8 @@
       if (isCont || now >= curStart + hold) {
         dispQ.shift(); finalText += " " + it.t; lastShown = it.t;
         chkStats.maxBehind = Math.max(chkStats.maxBehind || 0, now - it.at);
-        if (isCont) { curText += " " + it.t; curHold = holdFor(curText); }
+        // a long sentence that grew: give readers time from the moment its LAST part appeared
+        if (isCont) { curText += " " + it.t; curStart = now; curHold = holdFor(curText); }
         else { if (curStart && now - curStart < 1800) chkStats.short = (chkStats.short || 0) + 1;
           curStart = now; curText = it.t; curHold = holdFor(it.t); }
         render();
