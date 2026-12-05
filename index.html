@@ -219,7 +219,13 @@
     <option value="250" selected>Normal – long sentences stay longer</option>
     <option value="350">Slow – for younger children</option>
   </select>
-  <div class="hint">The newest sentence stays on top for at least 2 s (longer for long sentences, up to 7 s) before the next one replaces it. If the pastor speaks without a break, captions may fall a little behind, but never more than about 8 s.</div>
+  <div class="hint">The newest sentence stays on top for at least 2 s (longer for long sentences, up to 7 s) before the next one replaces it. If the pastor speaks without a break, captions may fall behind; once they are more than ~6 s behind they catch up, but every sentence still stays at least 1.5 s.</div>
+  <label>Auto-update (for testing with Claude)</label>
+  <select id="autoUpd">
+    <option value="off" selected>Off – normal use (Sundays)</option>
+    <option value="on">On – reload by itself when Claude publishes a change, and carry on</option>
+  </select>
+  <div class="hint">Only for test sessions when you are away from the Mac. Leave Off on Sundays.</div>
   <label>Claude API key</label>
   <input id="claudeKey" type="password" placeholder="sk-ant-… (key &quot;MKPF Caption Check&quot; from platform.claude.com)" autocomplete="off">
   <div class="hint">Saved in this browser only.</div>
@@ -578,6 +584,7 @@
     ]},
   ];
 
+  const BUILD = "2026-12-05-a"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -799,6 +806,7 @@
   const NEW_SESSION_AFTER = 2 * 60 * 60 * 1000;
   let lastAct = 0, ctxInfo = "";
   function persistLog() { store.set("logMl", logMl); store.set("logEn", logEn);
+    try { store.set("chkStats", JSON.stringify(chkStats)); store.set("chkLog", JSON.stringify(chkLog)); } catch {}
     store.set("logStart", logStart ? logStart.toISOString() : ""); store.set("logLast", String(lastAct)); }
   function newSession() { logMl = ""; logEn = ""; logStart = null; lastAct = 0; ghLastBody = ""; persistLog();
     chkLog = []; chkStats = { n: 0, ok: 0, fixed: 0, hidden: 0, timeout: 0, error: 0, ms: 0, maxMs: 0, cost: 0 }; }
@@ -845,6 +853,8 @@
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
   const chkDone = new Map(); let shownTail = [], chkLog = [];
   let chkStats = { n: 0, ok: 0, fixed: 0, hidden: 0, timeout: 0, error: 0, ms: 0, maxMs: 0, cost: 0 };
+  if (logMl || logEn) { try { const st = JSON.parse(store.get("chkStats", "null")); if (st) chkStats = st;
+    chkLog = JSON.parse(store.get("chkLog", "[]")) || []; } catch {} } // same service after a refresh: keep its Claude-check log
   $("claudeKey").value = store.get("claudeKey", "");
   $("check").value = store.get("check", "off");
   $("checkWait").value = store.get("checkWait", "2000");
@@ -951,12 +961,16 @@
     while (dispQ.length) {
       const it = dispQ[0], now = Date.now();
       const isCont = /[,;:—–]["”’)]*$/.test(lastShown); // continues the sentence already on top
-      if (isCont || now >= curStart + curHold || now - it.at > 8000) {
+      // behind by more than ~6 s: catch up, but still give every sentence at least 1.5 s on top (no flashing)
+      const hold = now - it.at > 6000 ? Math.min(curHold, 1500) : curHold;
+      if (isCont || now >= curStart + hold) {
         dispQ.shift(); finalText += " " + it.t; lastShown = it.t;
+        chkStats.maxBehind = Math.max(chkStats.maxBehind || 0, now - it.at);
         if (isCont) { curText += " " + it.t; curHold = holdFor(curText); }
-        else { curStart = now; curText = it.t; curHold = holdFor(it.t); }
+        else { if (curStart && now - curStart < 1800) chkStats.short = (chkStats.short || 0) + 1;
+          curStart = now; curText = it.t; curHold = holdFor(it.t); }
         render();
-      } else { pumpTimer = setTimeout(pump, curStart + curHold - now + 20); return; }
+      } else { pumpTimer = setTimeout(pump, curStart + hold - now + 20); return; }
     }
   }
   function addToEnBuf(text) {
@@ -985,6 +999,22 @@
       (r.verdict === "TIMEOUT" ? " (The first check is often slower; try again.)" : "");
   };
   showCheckState();
+
+  // ---------- Auto-update (testing only) ----------
+  $("autoUpd").value = store.get("autoUpd", "off");
+  $("autoUpd").addEventListener("change", () => store.set("autoUpd", $("autoUpd").value));
+  setInterval(async () => {
+    if ($("autoUpd").value !== "on") return;
+    try {
+      const t = await (await fetch(location.pathname + "?u=" + Date.now(), { cache: "no-store" })).text();
+      const m = t.match(/const BUILD = "([^"]+)"/);
+      if (m && m[1] !== BUILD) {
+        if (running) { store.set("resume", "1"); try { await saveTranscript(true); } catch {} }
+        persistLog(); location.reload();
+      }
+    } catch {}
+  }, 60000);
+  if (store.get("resume", "") === "1") { store.set("resume", ""); setTimeout(() => { if (!running) start(); }, 5000); }
 
   // ---------- Soniox streaming ----------
   let running = false, ws = null, recorder = null, stream = null, retryTimer = null;
@@ -1172,7 +1202,8 @@
       "=== BLOCKED (not shown on screen) ===\n" + (blockedSeen.size ? [...blockedSeen].join("\n") : "none") + "\n\n" +
       "=== CLAUDE CHECK ===\n" + (chkStats.n ? "On. ENGLISH above is Soniox's version; the screen showed Claude's corrections below and left out hidden/skipped sentences.\n" +
         chkStats.n + " checked – " + chkStats.ok + " OK, " + chkStats.fixed + " corrected, " + chkStats.hidden + " hidden, " +
-        chkStats.timeout + " too slow, " + chkStats.error + " errors" + (chkStats.parts ? " (" + chkStats.parts + " were parts of long sentences)" : "") + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
+        chkStats.timeout + " too slow, " + chkStats.error + " errors" + (chkStats.parts ? " (" + chkStats.parts + " were parts of long sentences)" : "") + ". Screen: longest behind " +
+        ((chkStats.maxBehind || 0) / 1000).toFixed(1) + " s, sentences on top for under 1.8 s: " + (chkStats.short || 0) + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
         (chkStats.maxMs / 1000).toFixed(2) + " s, skip after " + $("checkWait").value / 1000 + " s. Cost ≈ $" + chkStats.cost.toFixed(4) + "\n" +
         (chkLog.length ? chkLog.join("\n") : "no changes") : "off") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
