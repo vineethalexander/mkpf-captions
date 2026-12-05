@@ -825,7 +825,10 @@
     "OK  – the meaning is right (small grammar or style issues are fine; do not polish).",
     "FIX: <corrected sentence>  – a word or detail is wrong and the Malayalam clearly shows the right one: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it one natural sentence close to the original, use the standard English Bible wording for quoted verses, and never add anything the pastor did not say.",
     "HIDE: <short reason>  – the meaning is wrong or garbled and you cannot fix it confidently, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen.",
+    "A FIX covers only what THIS sentence says: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, and never write anything the pastor did not say in this sentence. If the fixed sentence would not make sense on its own, choose HIDE.",
+    "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
     "When unsure between OK and HIDE, choose HIDE: showing nothing is better than showing a wrong meaning. Do not hide a sentence only because the Malayalam for it is missing from the window – then judge whether the English makes sense in the sermon.",
+    "Keep a HIDE reason under 10 words.",
     "Use the word list below for Bible names, books and the pastor's usual words.",
   ].join("\n");
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
@@ -897,7 +900,7 @@
     return res;
   }
   function queueSentence(en) {
-    en = endPunct(en); if (!en) return;
+    en = endPunct(en); if (!en || !/\p{L}/u.test(en)) return; // nothing but punctuation – skip
     const seq = chkSeq++;
     checkSentence(en, logMl.slice(-600).trim(), shownTail.join(" ")).then((r) => { chkDone.set(seq, r); flushChecked(); });
   }
