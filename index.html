@@ -541,6 +541,16 @@
       "സാമൂഹ്യ പരിഷ്കർത്താവ് = social reformer", "അവതാര പുരുഷൻ = an incarnation",
       "ഭ്രാന്തന്റെ ജല്പനങ്ങൾ = the ravings of a madman", "ഉഴവുചാൽ പോലെ = like plough furrows",
       "നീതിയും ന്യായവും കുഴിച്ചുമൂടി = trampled on justice",
+      // heard 6 Dec (Isaiah 60, Genesis 26) – Soniox got these wrong
+      "സ്തോത്രകാഴ്ച = thanksgiving offering", "സ്തോത്രാഴ്ച = thanksgiving offering",
+      "രക്തക്കോട്ട = the covering of the blood", "രക്തക്കോട്ടയിൽ മറയ്ക്കണമേ = cover them with the blood of Jesus",
+      "കണ്ണ് ഉടക്കി = it caught my eye", "ഇരിക്കട്ടെ അവിടെ = never mind, leave it",
+      "ലൊട്ടുലൊടുക്ക് = cheap old", "ലുട്ടു ലുഡുക്ക് = cheap old",
+      "ശണ്ഠ = quarrel", "ശണ്ട = quarrel", "കലഹം = strife",
+      "മുട്ടനാട് = ram", "മുട്ടാടുകൾ = rams", "ചിറ്റൊട്ടകങ്ങൾ = young camels", "ഒട്ടകങ്ങളുടെ കൂട്ടം = a multitude of camels",
+      "സരളവൃക്ഷം = the fir tree", "പുന്ന = the box tree",
+      "മിദ്യാൻ = Midian", "മിഥ്യാൻ = Midian", "ഏഫാ = Ephah", "കേദാർ = Kedar", "നെബായോത്ത് = Nebaioth", "നെബോയിലെ മുട്ടാടുകൾ = the rams of Nebaioth",
+      "രെഹോബോത്ത് = Rehoboth", "രഹബോത്ത് = Rehoboth", "ഏശെക്ക് = Esek", "സിത്നാ = Sitnah",
     ]},
     { name: "Bible people & places", terms: [
       "കയീൻ = Cain", "ഹാബേൽ = Abel", "ശേത്ത് = Seth", "ഹാനോക്ക് = Enoch", "മെഥൂശലഹ് = Methuselah",
@@ -585,7 +595,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-n"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-o"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -618,7 +628,8 @@
   $("lines").value = store.get("lines", "3");
   $("size").value = store.get("size", "88");
   const DEFAULT_FIXES = ["Canaan's wedding = the wedding at Cana", "Orthampile = Northampton", "North Hampton = Northampton",
-    "Meecha = Micah", "Meekha = Micah", "Micha = Micah", "issue of bloodshed = issue of blood", "Yashaya = Isaiah", "Yeshaya = Isaiah"].join("\n"); // personal fixes live in the private repo
+    "Meecha = Micah", "Meekha = Micah", "Micha = Micah", "issue of bloodshed = issue of blood", "Yashaya = Isaiah", "Yeshaya = Isaiah",
+    "praise week = thanksgiving offering", "Mithyan = Midian", "Ephail = Ephah", "blood furrow = covering of the blood", "Muttanad = ram"].join("\n"); // personal fixes live in the private repo
   if (store.get("fixesv", "") !== "2") { store.set("fixes", DEFAULT_FIXES); store.set("fixesv", "2"); }
   $("fixes").value = store.get("fixes", DEFAULT_FIXES);
   $("fixes").addEventListener("change", () => { store.set("fixes", $("fixes").value); render(); });
@@ -877,7 +888,7 @@
     "OK  – the meaning is right. Clumsy wording, small grammar slips or a plain style are fine: do not polish. If you would only word it more nicely, the answer is OK.",
     "FIX: <corrected text>  – something is wrong and the Malayalam clearly shows the right version: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it close to the original and natural, use the standard English Bible wording for quoted verses.",
     "FIX can also SHORTEN: if only part of it is clear and right, give just that part as a shorter, simpler sentence you are sure of (e.g. keep \"Pilate passed judgment to please the Jews\" and drop an unclear half). Prefer this to HIDE – gaps on the screen break the flow.",
-    "HIDE: <reason under 10 words>  – only when the meaning would be wrong and nothing reliable can be kept, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen. The pastor's comparisons with other religions (e.g. Islamic history, the Quran) ARE part of the sermon: check them like any other sentence, in neutral words.",
+    "HIDE: <reason under 10 words>  – only when the meaning would be wrong and nothing reliable can be kept, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen. The pastor's comparisons with other religions (e.g. Islamic history, the Quran) ARE part of the sermon: check them like any other sentence, in neutral words. The pastor's OWN asides, jokes, stories and questions to the people (e.g. \"Can everyone hear?\", \"Is anyone on Zoom?\", \"You haven't moved, have you?\") ARE part of the service: if the English means what he said, answer OK.",
     "Never show a wrong meaning. But do not hide something just because it is awkward, short, unfinished or a fragment, or because you cannot find its exact Malayalam – then judge whether the English makes sense in the sermon. A plain, short piece with a right meaning (e.g. \"It's very simple.\", \"I'm thinking of doing it.\") is OK.",
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
     "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma). For a PART, a FIX may only swap the wrong words (a name, number, Bible word or reversed meaning) – keep everything else exactly as it is, never reorder or rewrite it, and never bring in words from other parts of the sentence. If a part needs more than that, HIDE it.",
@@ -891,6 +902,9 @@
     "Before you answer HIDE, ask yourself: do I know what he actually said here? If yes, answer FIX with that (short and plain). If the English already says it, answer OK. HIDE is only for when you truly cannot tell, or the English would mislead.",
     "Do not replace his paraphrase of a verse with the full Bible verse; keep his words, only fix what is wrong.",
     "When he lists people's names as examples (e.g. \"what was the name of Cecilia, of Rosalie…\"), the names need not be exact: OK if the sentence makes sense.",
+    "സ്തോത്രം (\"Praise the Lord\") is a filler he says between phrases: keep it as \"Praise the Lord\" or leave it; never make it part of the sentence (WRONG: \"Praise the Lord, we should desire it.\" → FIX: We should desire praise.).",
+    "Never write Malayalam words in English letters in a FIX (WRONG: \"lousy vehicles\" → \"Lutu Ludukkans\"). If the English already gives the meaning, answer OK.",
+    "If the English gives the same Bible book, chapter and verse as the Malayalam, it is right – never HIDE it (e.g. Malayalam ഉല്പത്തി 26-ന്റെ 22, English \"Genesis, verse 22 of chapter 26\" → OK).",
     "Use the word list below for Bible names, books and the pastor's usual words.",
     "",
     "EXAMPLES of good answers (from earlier sermons):",
