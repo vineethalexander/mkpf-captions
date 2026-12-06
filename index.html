@@ -490,7 +490,7 @@
     { name: "Pastor's words & sayings", terms: [
       // Bible words that must not be mistranslated (1 Cor 5:9-11, 4 Dec)
       "സംസർഗ്ഗം = association", "ദുർനടപ്പുകാർ = sexually immoral people", "ദുർനടപ്പുകാരൻ = sexually immoral person",
-      "വിപരീത ഉപദേശം = false teaching", "വിപരീത ഉപദേശക്കാർ = false teachers", "കള്ളപ്രവാചകന്മാർ = false prophets", "കള്ളയപ്പൊസ്തലന്മാർ = false apostles",
+      "വിപരീത ഉപദേശം = false teaching", "വിപരീത ഉപദേശക്കാർ = false teachers", "കള്ളപ്രവാചകന്മാർ = false prophets", "കള്ളയപ്പൊസ്തലന്മാർ = false apostles", "ദ്വന്തപക്ഷം = divisions", "ദ്വന്ദ്വപക്ഷം = divisions", "ഇടർച്ച = offences / stumbling", "ബ്ലേഡ് കമ്പനി = loan-shark company", "വ്യാജ വൈദ്യൻ = quack doctor",
       "വാവിഷ്ഠാണക്കാരൻ = slanderer", "വാവിഷ്ഠാനക്കാരൻ = slanderer",
       // how Pastor Varghese says Bible books
       "യശയാവ് = Isaiah", "യശയ്യ = Isaiah", "യിരമ്യാവ് = Jeremiah", "സക്കരിയാവ് = Zechariah",
@@ -920,6 +920,9 @@
     "Copying from a nearby sentence: \"But she goes from there as a new person.\" → FIX: …then they turned them into a heap of stones. (WRONG: that came from the sentence before; this sentence was fine → OK.)",
     "Expanding a short piece: \"should study Jesus.\" → FIX: We should study Jesus like all founders of religions, like human beings… (WRONG: added words → OK or HIDE).",
     "Changing the verse he said: Malayalam \"മത്തായിയുടെ സുവിശേഷം 27-ാം അധ്യായത്തിന്റെ 5-ാം വാക്യം\", English \"its fulfilment is in Matthew 27:5.\" → FIX: …Matthew 27:9 (WRONG: he said 27:5 → OK).",
+    "Thinking aloud in the answer: \"chapter twenty: they are leading the disciples along their own way.\" → FIX: verse thirty, chapter twenty — no wait. (WRONG: never write your own doubts, \"no wait\", \"I think\" or questions in a FIX; that sentence was right → OK.)",
+    "Hiding a right sentence: \"If they call someone to a meeting once, they take the phone numbers of the believers in the church and go,\" (Malayalam has ഫോൺ നമ്പർ വാങ്ങിച്ചോണ്ട് പോയിട്ട്) → HIDE (WRONG: the meaning is right → OK).",
+    "Wrong word for a church term: \"they create double sides\" (ദ്വന്തപക്ഷം, Romans 16:17) → FIX: Double standards. (WRONG: it means divisions → FIX: they create divisions.)",
     "Cutting a part down to almost nothing: \"In his own experience, being condemned to be killed,\" → FIX: he (WRONG: answer OK).",
   ].join("\n");
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
@@ -989,6 +992,9 @@
         if (part && !/[.!?]["”’)]*$/.test(en)) fx = fx.replace(/\.$/, ""); // a part stays open so the rest joins it on screen
         if (!part && !cont) fx = fx.charAt(0).toUpperCase() + fx.slice(1); // a new sentence starts with a capital
         res = fx === en ? { verdict: "OK", show: en } : { verdict: "FIX", show: part ? fx : endPunct(fx) };
+        // Claude thinking aloud ("— no wait", "I think", "actually,") must never reach the screen
+        const selfTalk = /\b(no,? wait|wait,|hmm+|I think|I mean|actually,|let me|not sure|correction:)|\[|\(/i;
+        if (res.verdict === "FIX" && selfTalk.test(fx) && !selfTalk.test(en)) res = { verdict: "HIDE", reason: "correction looked like Claude thinking aloud" };
         if (res.verdict === "FIX" && repeatsShown(fx, en, prev)) res = { verdict: "HIDE", reason: "correction repeated text already on screen" };
         // a "correction" that shares almost nothing with the original is a different sentence (often a neighbour's)
         if (res.verdict === "FIX" && !part && !cont && nwords(en) >= 8 && keptShare(fx, en) < 0.25) res = { verdict: "HIDE", reason: "correction replaced the whole sentence" };
