@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-05-e"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-a"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -1047,7 +1047,7 @@
   if (store.get("resume", "") === "1") { store.set("resume", ""); setTimeout(() => { if (!running) start(); }, 5000); }
 
   // ---------- Soniox streaming ----------
-  let running = false, ws = null, recorder = null, stream = null, retryTimer = null;
+  let running = false, ws = null, recorder = null, stream = null, retryTimer = null, lastSpeech = 0;
   // recent hearing confidence (last ~25 spoken words); unclear stretches are hidden from the screen
   let confs = [], hiding = false;
   let confStats = { n: 0, sum: 0, low: 1, hidden: 0, noConf: 0 }; // for the transcript: how sure Soniox was
@@ -1154,7 +1154,7 @@
           } else if (clear && !checkActive) partial += t.text; // with Claude check on, nothing unchecked is shown
         } else {
           if (t.is_final) {
-            logMl += t.text; lastAct = Date.now();
+            logMl += t.text; lastAct = Date.now(); if (t.text.trim()) lastSpeech = lastAct;
             if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift();
               confStats.n++; confStats.sum += t.confidence; if (confs.length >= 10) confStats.low = Math.min(confStats.low, recentConf()); }
             else if (t.text.trim()) confStats.noConf++;
@@ -1287,6 +1287,11 @@
   document.addEventListener("mousemove", wake);
   $("saveBtn").onclick = () => saveTranscript();
   setInterval(() => { if (running) saveTranscript(true); }, 180000); // every 3 minutes while live
+  // save money: pause automatically after 10 minutes with no speech heard (Soniox charges while live, even in silence)
+  const IDLE_PAUSE_MS = 10 * 60 * 1000;
+  setInterval(() => { if (running && runStart && Date.now() - Math.max(lastSpeech, runStart) > IDLE_PAUSE_MS) {
+    stop(); const msg = () => setStatus("Paused – no speech for 10 min (press Space to resume)", "err");
+    msg(); setTimeout(() => { if (!running) msg(); }, 5000); } }, 15000); // shown again after the transcript-saved message
   // safety: if captions were left running (forgot to pause), pause automatically after 2 h 15 min
   setInterval(() => { if (running && runStart && Date.now() - runStart > 135 * 60 * 1000) { stop(); setStatus("Paused automatically (running over 2 hours)"); } }, 60000);
   $("clearBtn").onclick = () => { finalText = ""; partialText = ""; dispQ = []; render(); };
