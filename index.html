@@ -585,7 +585,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-h"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-i"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -759,7 +759,7 @@
   let logMl = "", logEn = "", logStart = null; // full transcript for review
   function render() {
     const n = parseInt($("lines").value, 10);
-    const all = applyFixes((finalText + partialText).replace(/\s+/g, " ").trim());
+    const all = formatRefs(applyFixes((finalText + partialText).replace(/\s+/g, " ").trim()));
     $("idle").style.display = all ? "none" : "flex";
     if (!all) { $("captions").innerHTML = ""; return; }
     // split into sentences
@@ -791,6 +791,41 @@
     }
     // keep memory small
     if (finalText.length > 4000) finalText = finalText.slice(-2000);
+  }
+  // ---------- Bible references written short on screen: "chapter two, verse three" → "2:3", "Second Peter" → "2 Peter" ----------
+  const W = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100,
+    first:1,second:2,third:3,fourth:4,fifth:5,sixth:6,seventh:7,eighth:8,ninth:9,tenth:10,eleventh:11,twelfth:12,thirteenth:13,fourteenth:14,fifteenth:15,sixteenth:16,seventeenth:17,eighteenth:18,nineteenth:19,twentieth:20,thirtieth:30,fortieth:40,fiftieth:50};
+  const NUMW = "(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[- ](?:one|two|three|four|five|six|seven|eight|nine|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|" + Object.keys(W).sort((a,b)=>b.length-a.length).join("|") + ")";
+  function wordNum(w) { w = w.toLowerCase(); const m = w.match(/^(\w+)[- ](\w+)$/); return m ? W[m[1]] + W[m[2]] : W[w]; }
+  const ORD = "(?:\\d+(?:st|nd|rd|th)?|" + NUMW + ")";
+  const num = (x) => { const d = x.match(/^\d+/); return d ? d[0] : String(wordNum(x)); };
+  const BOOKS2 = "Samuel|Kings|Chronicles|Corinthians|Thessalonians|Timothy|Peter|John";
+  function formatRefs(t) {
+    // "Second Peter" / "the second letter to Timothy" → "2 Peter" / "2 Timothy"
+    t = t.replace(new RegExp("\\b(?:the\\s+)?(first|second|third|1st|2nd|3rd)\\s+(?:(?:letter|epistle|book)\\s+(?:to|of)\\s+(?:the\\s+)?)?(" + BOOKS2 + ")\\b", "gi"),
+      (m, o, b) => ({first:1,second:2,third:3,"1st":1,"2nd":2,"3rd":3}[o.toLowerCase()] + " " + b));
+    // number words next to chapter/verse → digits
+    t = t.replace(new RegExp("\\b(" + NUMW + ")\\s+(and|to|through)\\s+(" + NUMW + ")(?=\\s+(?:chapters?|verses?)\\b)", "gi"), (m, a, k, b) => num(a) + " " + k + " " + num(b));
+    t = t.replace(new RegExp("\\b(" + NUMW + ")(?=\\s+(?:chapters?|verses?)\\b)", "gi"), (m) => num(m));
+    t = t.replace(new RegExp("\\b(chapters?|verses?)\\s+(" + NUMW + ")\\b", "gi"), (m, k, n) => k + " " + num(n));
+    t = t.replace(new RegExp("\\b(verses?\\s+\\d+)\\s+(?:to|through|and)\\s+(" + NUMW + ")\\b", "gi"), (m, a, n) => a + " to " + num(n));
+    // "chapter 2, verse 3" / "chapter 2 verses 1 to 3" → "2:3" / "2:1–3"
+    t = t.replace(/\bchapter\s+(\d+)(?:st|nd|rd|th)?,?\s+(?:from\s+)?verses?\s+(\d+)(?:st|nd|rd|th)?(?:\s*(?:to|through|-|–|and)\s*(\d+)(?:st|nd|rd|th)?)?(\s+onwards?)?/gi,
+      (m, c, v, v2, on) => c + ":" + v + (v2 ? "–" + v2 : "") + (on ? " onward" : ""));
+    // "the 17th and 18th verses of chapter 16" / "verse 8 of chapter 2" → "16:17–18" / "2:8"
+    t = t.replace(/\b(?:the\s+)?(\d+)(?:st|nd|rd|th)?(?:\s+(?:and|to|through)\s+(\d+)(?:st|nd|rd|th)?)?\s+verses?\s+of\s+(?:the\s+)?(?:chapter\s+(\d+)(?:st|nd|rd|th)?|(\d+)(?:st|nd|rd|th)?\s+chapter)/gi,
+      (m, v, v2, c1, c2) => (c1 || c2) + ":" + v + (v2 ? "–" + v2 : ""));
+    t = t.replace(/\bverses?\s+(\d+)(?:\s*(?:to|through|-|–)\s*(\d+))?\s+of\s+(?:the\s+)?(?:chapter\s+(\d+)|(\d+)(?:st|nd|rd|th)?\s+chapter)/gi,
+      (m, v, v2, c1, c2) => (c1 || c2) + ":" + v + (v2 ? "–" + v2 : ""));
+    // "the 4th chapter" → "chapter 4"
+    t = t.replace(/\b(?:the\s+)?(\d+)(?:st|nd|rd|th)?\s+chapter\b/gi, "chapter $1");
+    t = t.replace(/\b(?:the\s+)?(\d+)(?:st|nd|rd|th)?\s+verse\b(?!s)/gi, "verse $1");
+    t = t.replace(/\b(?:the\s+)?(\d+)(?:st|nd|rd|th)?\s+(?:and|to|through)\s+(\d+)(?:st|nd|rd|th)?\s+verses\b/gi, "verses $1–$2");
+    // "4:1 of 1 Timothy" / "11:4 of the letter to the Hebrews" → "1 Timothy 4:1"
+    t = t.replace(/\b(\d+:\d+(?:–\d+)?)\s+of\s+(?:the\s+)?(?:(?:letter|epistle|book|gospel)\s+(?:to|of)\s+(?:the\s+)?)?((?:[1-3]\s)?[A-Z][a-z]+)/g, "$2 $1");
+    // "Psalm 118, verse 22" → "Psalm 118:22"
+    t = t.replace(/\b([A-Z][a-z]+)\s+(\d+),?\s+verses?\s+(\d+)(?:\s*(?:to|through|–|-)\s*(\d+))?/g, (m, b, c, v, v2) => b + " " + c + ":" + v + (v2 ? "–" + v2 : ""));
+    return t;
   }
   function applyFixes(text) {
     for (const line of $("fixes").value.split("\n")) {
@@ -846,7 +881,7 @@
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
     "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma). For a PART, a FIX may only swap the wrong words (a name, number, Bible word or reversed meaning) – keep everything else exactly as it is, never reorder or rewrite it, and never bring in words from other parts of the sentence. If a part needs more than that, HIDE it.",
     "Change as few words as possible in any FIX. Never repeat words that are already on screen.",
-    "Bible references: keep book, chapter and verse numbers exactly as the pastor said them in the Malayalam, even if you think another verse fits better. Only fix a number when the English differs from the number he said (e.g. he said 53-ന്റെ 5 and the English dropped the 5).",
+    "Write Bible references short, with digits: \"2 Peter 2:1–3\", \"Romans 16:17\" (the screen does this too, so you need not FIX only for that). Bible references: keep book, chapter and verse numbers exactly as the pastor said them in the Malayalam, even if you think another verse fits better. Only fix a number when the English differs from the number he said (e.g. he said 53-ന്റെ 5 and the English dropped the 5).",
     "If the start of the sentence is already on screen, you only check the REST: a FIX must contain only the rest, never repeat the start.",
     "A FIX of a whole sentence is a complete sentence that starts with a capital letter and keeps its opening words (e.g. \"Now,\", \"But\"); do not cut its start off. Do not repeat what is already shown, and if nothing needs changing reply OK, not FIX.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
