@@ -219,7 +219,7 @@
     <option value="250" selected>Normal – long sentences stay longer</option>
     <option value="350">Slow – for younger children</option>
   </select>
-  <div class="hint">The newest sentence stays on top for at least 2 s (longer for long sentences, up to 7 s) before the next one replaces it. If the pastor speaks without a break, captions may fall behind; once they are more than ~6 s behind they catch up, but every sentence still stays at least 2 s.</div>
+  <div class="hint">The newest sentence stays on top for at least 2 s (longer for long sentences, up to 7 s) before the next one replaces it. If the pastor speaks without a break, captions may fall behind: from ~3 s behind the next sentence comes sooner, and anything more than 6 s old is skipped so the screen jumps to what he is saying now. "Off" gives the least delay.</div>
   <label>Auto-update (for testing with Claude)</label>
   <select id="autoUpd">
     <option value="off" selected>Off – normal use (Sundays)</option>
@@ -595,7 +595,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-o"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-p"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -1051,7 +1051,8 @@
     pump();
   }
   // Reading time: a new sentence waits until the one on top has been readable long enough.
-  // Parts of the same long sentence join it straight away. Never more than ~8 s behind.
+  // Parts of the same long sentence join it straight away. Sentences waiting more than 6 s are skipped (screen jumps to now).
+  const SKIP_BEHIND = 6000;
   let dispQ = [], curStart = 0, curHold = 0, curText = "", lastShown = "", pumpTimer = null;
   $("readTime").value = store.get("readTime", "250");
   $("readTime").addEventListener("change", () => { store.set("readTime", $("readTime").value); pump(); });
@@ -1060,11 +1061,21 @@
   function pump() {
     clearTimeout(pumpTimer);
     while (dispQ.length) {
-      const it = dispQ[0], now = Date.now();
+      let now = Date.now();
+      // too far behind: drop old waiting sentences (keep the newest) so the screen jumps to what he is saying now
+      let dropped = null;
+      while (dispQ.length > 1 && now - dispQ[0].at > SKIP_BEHIND) { dropped = dispQ.shift(); chkStats.dropped = (chkStats.dropped || 0) + 1; }
+      if (dropped) {
+        // if the dropped piece was an unfinished part, the next piece continues a sentence nobody saw: start it afresh with "…"
+        if (/[,;:—–]["”’)]*$/.test(dropped.t) && dispQ[0].t !== "…") dispQ[0].t = "… " + dispQ[0].t;
+        if (dispQ[0].t === "…") dispQ.shift();
+        lastShown = ""; if (!dispQ.length) break;
+      }
+      const it = dispQ[0];
       const isCont = /[,;:—–]["”’)]*$/.test(lastShown); // continues the sentence already on top
-      // behind by more than ~6 s: catch up, but still give every sentence at least 1.5 s on top (no flashing)
-      const behind = now - it.at; // catch up harder the further behind we are (never more than ~10 s behind)
-      const hold = behind > 10000 ? Math.min(curHold, 1200) : behind > 6000 ? Math.min(curHold, 2000) : curHold;
+      // falling behind: shorten the reading time (still at least 1.5 s on top, no flashing); over 6 s old is skipped above
+      const behind = now - it.at;
+      const hold = behind > 4500 ? Math.min(curHold, 1500) : behind > 3000 ? Math.min(curHold, 2500) : curHold;
       if (isCont || now >= curStart + hold) {
         dispQ.shift(); finalText += " " + it.t; lastShown = it.t;
         chkStats.maxBehind = Math.max(chkStats.maxBehind || 0, now - it.at);
@@ -1086,7 +1097,7 @@
     if ((words >= 12 && /[,;:—–]["”’)]*\s*$/.test(enBuf)) || words > 30) { clearTimeout(enBufTimer); queueSentence(enBuf, true); enBuf = ""; }
     clearTimeout(enBufTimer);
     // pastor paused mid-sentence: send what we have. If it ends in a comma/colon/dash, the rest is usually coming, so wait longer
-    if (enBuf.trim()) enBufTimer = setTimeout(flushEnBuf, /[,;:—–-]["”’)]*\s*$/.test(enBuf) ? 6000 : 2500);
+    if (enBuf.trim()) enBufTimer = setTimeout(flushEnBuf, /[,;:—–-]["”’)]*\s*$/.test(enBuf) ? 4000 : 2000);
   }
   function flushEnBuf() { clearTimeout(enBufTimer); if (enBuf.trim()) queueSentence(enBuf); enBuf = ""; }
   $("checkTest").onclick = async () => {
@@ -1307,7 +1318,7 @@
       "=== CLAUDE CHECK ===\n" + (chkStats.n ? "On. ENGLISH above is Soniox's version; the screen showed Claude's corrections below and left out hidden/skipped sentences.\n" +
         chkStats.n + " checked – " + chkStats.ok + " OK, " + chkStats.fixed + " corrected, " + chkStats.hidden + " hidden, " +
         chkStats.timeout + " too slow, " + chkStats.error + " errors" + (chkStats.parts ? " (" + chkStats.parts + " were parts of long sentences)" : "") + ". Screen: longest behind " +
-        ((chkStats.maxBehind || 0) / 1000).toFixed(1) + " s, sentences on top for under 1.8 s: " + (chkStats.short || 0) + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
+        ((chkStats.maxBehind || 0) / 1000).toFixed(1) + " s, sentences on top for under 1.8 s: " + (chkStats.short || 0) + ", skipped to catch up: " + (chkStats.dropped || 0) + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
         (chkStats.maxMs / 1000).toFixed(2) + " s, skip after " + $("checkWait").value / 1000 + " s. Cost ≈ $" + chkStats.cost.toFixed(4) + "\n" +
         (chkLog.length ? chkLog.join("\n") : "no changes") : "off") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
