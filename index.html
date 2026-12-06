@@ -213,11 +213,6 @@
     </div>
   </div>
   <div class="hint">When on: nothing appears until Claude has checked it. Correct → shown; small mistake → corrected; wrong meaning → not shown. A slow check (internet) skips that sentence. Changes apply next time you press Start.</div>
-  <label>Claude model</label>
-  <select id="chkModel">
-    <option value="haiku" selected>Haiku – fast, about $0.15 per hour</option>
-    <option value="sonnet">Sonnet – better judgement, about $1.50 per hour (set "Skip after 3 s")</option>
-  </select>
   <label>Reading time (with Claude check on)</label>
   <select id="readTime">
     <option value="0">Off – show each sentence as soon as it is ready</option>
@@ -590,7 +585,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-l"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-m"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -872,10 +867,9 @@
   // (Haiku) with the Malayalam that was heard. OK → shown, FIX → corrected version shown, HIDE → not shown.
   // A check that is slower than the "Skip after" time, or fails, is NOT shown (never shown unchecked).
   const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
-  // Haiku: fast and cheap (default). Sonnet: better judgement, ~10× the cost (about $1.50/hour instead of $0.15).
-  const MODELS = { haiku: { id: "claude-haiku-5-5", pin: 0.10, pout: 0.50, cread: 0.01, thinking: { type: "disabled" } },
-                   sonnet: { id: "claude-sonnet-5-5", pin: 2.00, pout: 10.00, cread: 0.20, thinking: { type: "between_tools" } } };
-  const mdl = () => MODELS[$("chkModel").value] || MODELS.haiku;
+  // Haiku: fast and cheap. (Sonnet was tested on 6 Dec: better judgement but slower and ~20× the cost – not used.)
+  const CLAUDE_M = { id: "claude-haiku-5-5", pin: 0.10, pout: 0.50, cread: 0.01, thinking: { type: "disabled" } };
+  const mdl = () => CLAUDE_M;
   const CHECK_RULES = [
     "You check live English captions of a Malayalam sermon at a Pentecostal church (Milton Keynes Pentecostal Fellowship, UK; Pastor Varghese Samuel) before they appear on the church projector. Children and visitors read them.",
     "Speech recognition heard the Malayalam; a machine translated it to English. You get the Malayalam it was translated from (\"SOURCE OF THIS PIECE\"; it can also hold a bit of the sentence before or after), the English already shown, and ONE piece of English to check – a whole sentence, or a PART of a long sentence that is still being spoken.",
@@ -922,8 +916,7 @@
   $("claudeKey").value = store.get("claudeKey", "");
   $("check").value = store.get("check", "off");
   $("checkWait").value = store.get("checkWait", "2000");
-  $("chkModel").value = store.get("chkModel", "haiku");
-  $("chkModel").addEventListener("change", () => store.set("chkModel", $("chkModel").value));
+
   $("claudeKey").addEventListener("change", () => store.set("claudeKey", $("claudeKey").value.trim()));
   $("check").addEventListener("change", () => { store.set("check", $("check").value); showCheckState(); });
   $("checkWait").addEventListener("change", () => store.set("checkWait", $("checkWait").value));
