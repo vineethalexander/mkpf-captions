@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-d"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-e"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -762,7 +762,7 @@
     $("idle").style.display = all ? "none" : "flex";
     if (!all) { $("captions").innerHTML = ""; return; }
     // split into sentences
-    let sents = all.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [all];
+    let sents = all.replace(/\s+…(?=\s|$)/g, "…").match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g) || [all];
     sents = sents.map((s) => s.trim()).filter(Boolean);
     // blocked words: a sentence containing one is never shown (still kept in the transcript for review)
     sents = sents.filter((s) => { if (!BLOCKED_RE.test(s)) return true; if (/[.!?]["”’)]*$/.test(s)) blockedSeen.add(s); return false; });
@@ -835,13 +835,13 @@
   const PRICE_IN = 0.10, PRICE_OUT = 0.50; // USD per million tokens (Haiku 5.5)
   const CHECK_RULES = [
     "You check live English captions of a Malayalam sermon at a Pentecostal church (Milton Keynes Pentecostal Fellowship, UK; Pastor Varghese Samuel) before they appear on the church projector. Children and visitors read them.",
-    "Speech recognition heard the Malayalam; a machine translated it to English. You get the recent Malayalam (it may also contain the sentences just before or after), the English already shown, and ONE piece of English to check – a whole sentence, or a PART of a long sentence that is still being spoken.",
+    "Speech recognition heard the Malayalam; a machine translated it to English. You get the Malayalam it was translated from (\"SOURCE OF THIS PIECE\"; it can also hold a bit of the sentence before or after), the English already shown, and ONE piece of English to check – a whole sentence, or a PART of a long sentence that is still being spoken.",
     "Reply with exactly one line, nothing else:",
     "OK  – the meaning is right. Clumsy wording, small grammar slips or a plain style are fine: do not polish. If you would only word it more nicely, the answer is OK.",
     "FIX: <corrected text>  – something is wrong and the Malayalam clearly shows the right version: wrong Bible book, name, chapter or verse number; a wrong word choice (e.g. സംസർഗ്ഗം means association, never intercourse); an idiom or proverb translated word for word; a meaning reversed. Keep it close to the original and natural, use the standard English Bible wording for quoted verses.",
     "FIX can also SHORTEN: if only part of it is clear and right, give just that part as a shorter, simpler sentence you are sure of (e.g. keep \"Pilate passed judgment to please the Jews\" and drop an unclear half). Prefer this to HIDE – gaps on the screen break the flow.",
     "HIDE: <reason under 10 words>  – only when the meaning would be wrong and nothing reliable can be kept, it is not part of the sermon (chatter, announcements by others, song lyrics), or it would be crude, offensive or embarrassing on a church screen. The pastor's comparisons with other religions (e.g. Islamic history, the Quran) ARE part of the sermon: check them like any other sentence, in neutral words.",
-    "Never show a wrong meaning. But do not hide something just because it is awkward, or because you cannot find its Malayalam, or because the newest Malayalam talks about something else (that is usually his NEXT sentence – the English comes a few seconds after the speech). Then judge whether the English makes sense in the sermon.",
+    "Never show a wrong meaning. But do not hide something just because it is awkward, short, unfinished or a fragment, or because you cannot find its exact Malayalam – then judge whether the English makes sense in the sermon. A plain, short piece with a right meaning (e.g. \"It's very simple.\", \"I'm thinking of doing it.\") is OK.",
     "A FIX uses only what the pastor said in THIS piece: never pull in words or ideas from the sentences before or after it, never add Bible references in brackets, never add anything he did not say.",
     "For a PART of a longer sentence: judge only what it says so far – it is fine that it is unfinished; do not complete it, and keep it ending the way it ends (e.g. with a comma). For a PART, a FIX may only swap the wrong words (a name, number, Bible word or reversed meaning) – keep everything else exactly as it is, never reorder or rewrite it, and never bring in words from other parts of the sentence. If a part needs more than that, HIDE it.",
     "Change as few words as possible in any FIX. Never repeat words that are already on screen.",
@@ -868,6 +868,7 @@
   ].join("\n");
   let chkSystem = null, enBuf = "", enBufTimer = null, chkSeq = 0, chkNext = 0, chkErrStreak = 0, chkLast = null;
   const chkDone = new Map(); let shownTail = [], chkLog = [], recentEn = [], mlMark = 0;
+  let mlSeg = "", mlForEn = "", mlPrev = ""; // Malayalam not yet translated / source of the English being built / source of the previous sentence
   let chkStats = { n: 0, ok: 0, fixed: 0, hidden: 0, timeout: 0, error: 0, ms: 0, maxMs: 0, cost: 0 };
   if (logMl || logEn) { try { const st = JSON.parse(store.get("chkStats", "null")); if (st) chkStats = st;
     chkLog = JSON.parse(store.get("chkLog", "[]")) || []; } catch {} } // same service after a refresh: keep its Claude-check log
@@ -908,7 +909,7 @@
   async function checkSentence(en, ml, prev, test, part, cont) {
     const t0 = performance.now();
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), parseInt($("checkWait").value, 10) || 2000);
-    const user = "MALAYALAM HEARD (recent; the part for this sentence is usually in the MIDDLE – the very end is often what he is saying next):\n" + (ml || "(none)") + "\n\nENGLISH ALREADY SHOWN:\n" + (prev || "(none)") +
+    const user = "MALAYALAM HEARD:\n" + (ml || "(none)") + "\n\nENGLISH ALREADY SHOWN:\n" + (prev || "(none)") +
       (cont ? "\n\nTHE START OF THIS SENTENCE IS ALREADY ON SCREEN (do not repeat it): " + cont : "") +
       (part ? "\n\nPART OF A LONGER SENTENCE (he is still speaking – judge only this part):\n" : cont ? "\n\nREST OF THE SENTENCE TO CHECK (a FIX must contain only this rest):\n" : "\n\nSENTENCE TO CHECK:\n") + en;
     let res;
@@ -971,14 +972,21 @@
     recentEn.push(en); if (recentEn.length > 5) recentEn.shift(); // nearby pieces (shown or not) – a fix must not copy from them
     // if the last shown text was an unfinished part (ends in a comma etc.), this piece continues it
     const last = shownTail[shownTail.length - 1] || "", cont = /[,;:—–]["”’)]*$/.test(last) ? last : "";
-    // Malayalam for this piece: from a little before the previous piece up to now (translation lags the speech)
-    const ml = logMl.slice(Math.max(0, logMl.length - 2000, Math.min(mlMark - 250, logMl.length - 1200))).trim(); mlMark = logMl.length;
-    checkSentence(en, ml, shownTail.join(" "), false, part, cont).then((r) => { chkDone.set(seq, r); flushChecked(); });
+    // Malayalam for this piece: the segment Soniox translated into it (plus the one before, for context)
+    // (one Malayalam segment can become two English sentences: then the second uses the same source)
+    const src = mlForEn.trim();
+    const ml = src ? (mlPrev ? "(before: " + mlPrev.slice(-300) + ")\n" : "") + "SOURCE OF THIS PIECE: " + src
+                   : mlPrev ? "SOURCE OF THIS PIECE (shared with the sentence before): " + mlPrev : logMl.slice(-900).trim();
+    if (!part && src) { mlPrev = src; mlForEn = ""; } // a long sentence keeps its source for all its parts
+    checkSentence(en, ml, shownTail.join(" "), false, part, cont).then((r) => { r.part = part; chkDone.set(seq, r); flushChecked(); });
   }
   function flushChecked() { // results go on screen in the order the sentences were spoken
     while (chkDone.has(chkNext)) {
       const r = chkDone.get(chkNext); chkDone.delete(chkNext); chkNext++;
       if (r.show) { shownTail.push(r.show); if (shownTail.length > 3) shownTail.shift(); dispQ.push({ t: r.show, at: Date.now() }); }
+      else if (!r.part && /[,;:—–]["”’)]*$/.test(shownTail[shownTail.length - 1] || "")) {
+        // the end of a long sentence was not shown: close the open part with "…" so the next sentence starts afresh
+        shownTail.push("…"); dispQ.push({ t: "…", at: Date.now() }); }
     }
     pump();
   }
@@ -1148,8 +1156,9 @@
       let partial = "";
       const minConf = parseFloat($("unsure").value) || 0;
       for (const t of msg.tokens) {
-        if (t.text === "<end>" || t.text === "<fin>") { if (t.is_final) logMl += "\n"; continue; }
+        if (t.text === "<end>" || t.text === "<fin>") { if (t.is_final) { logMl += "\n"; if (mlSeg) mlSeg += " "; } continue; }
         if (t.translation_status === "translation") {
+          if (t.is_final && mlSeg) { mlForEn += mlSeg; mlSeg = ""; } // Soniox translates segment by segment: this Malayalam is the source
           const clear = !minConf || recentConf() >= minConf;
           if (t.is_final) {
             logEn += t.text;
@@ -1158,7 +1167,7 @@
           } else if (clear && !checkActive) partial += t.text; // with Claude check on, nothing unchecked is shown
         } else {
           if (t.is_final) {
-            logMl += t.text; lastAct = Date.now(); if (t.text.trim()) lastSpeech = lastAct;
+            logMl += t.text; mlSeg += t.text; lastAct = Date.now(); if (t.text.trim()) lastSpeech = lastAct;
             if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift();
               confStats.n++; confStats.sum += t.confidence; if (confs.length >= 10) confStats.low = Math.min(confStats.low, recentConf()); }
             else if (t.text.trim()) confStats.noConf++;
