@@ -490,6 +490,7 @@
     { name: "Pastor's words & sayings", terms: [
       // Bible words that must not be mistranslated (1 Cor 5:9-11, 4 Dec)
       "സംസർഗ്ഗം = association", "ദുർനടപ്പുകാർ = sexually immoral people", "ദുർനടപ്പുകാരൻ = sexually immoral person",
+      "വിപരീത ഉപദേശം = false teaching", "വിപരീത ഉപദേശക്കാർ = false teachers", "കള്ളപ്രവാചകന്മാർ = false prophets", "കള്ളയപ്പൊസ്തലന്മാർ = false apostles",
       "വാവിഷ്ഠാണക്കാരൻ = slanderer", "വാവിഷ്ഠാനക്കാരൻ = slanderer",
       // how Pastor Varghese says Bible books
       "യശയാവ് = Isaiah", "യശയ്യ = Isaiah", "യിരമ്യാവ് = Jeremiah", "സക്കരിയാവ് = Zechariah",
@@ -584,7 +585,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-f"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-g"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -849,6 +850,7 @@
     "If the start of the sentence is already on screen, you only check the REST: a FIX must contain only the rest, never repeat the start.",
     "A FIX of a whole sentence is a complete sentence that starts with a capital letter and keeps its opening words (e.g. \"Now,\", \"But\"); do not cut its start off. Do not repeat what is already shown, and if nothing needs changing reply OK, not FIX.",
     "Names: in a sermon about the betrayal, യൂദാ is Judas (Iscariot), not Judah.",
+    "If you can see the right word (e.g. വിപരീത ഉപദേശക്കാർ = false teachers, not \"counter-advice givers\"), give a FIX with it – do not HIDE.",
     "Use the word list below for Bible names, books and the pastor's usual words.",
     "",
     "EXAMPLES of good answers (from earlier sermons):",
@@ -905,6 +907,7 @@
     const w = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
     const o = w(en), f = new Set(w(fx)); return o.length ? o.filter((x) => f.has(x)).length / o.length : 1;
   }
+  function nwords(t) { return t.split(/\s+/).filter(Boolean).length; }
   function endPunct(s) { s = s.replace(/\s+/g, " ").trim(); return s && !/[.!?,;:—–-]["”’)]*$/.test(s) ? s + "." : s; } // a part ending in a comma etc. stays as it is
   async function checkSentence(en, ml, prev, test, part, cont) {
     const t0 = performance.now();
@@ -933,10 +936,9 @@
         res = fx === en ? { verdict: "OK", show: en } : { verdict: "FIX", show: part ? fx : endPunct(fx) };
         if (res.verdict === "FIX" && repeatsShown(fx, en, prev)) res = { verdict: "HIDE", reason: "correction repeated text already on screen" };
         // a "correction" that shares almost nothing with the original is a different sentence (often a neighbour's)
-        if (res.verdict === "FIX" && !part && !cont && keptShare(fx, en) < 0.25) res = { verdict: "HIDE", reason: "correction replaced the whole sentence" };
+        if (res.verdict === "FIX" && !part && !cont && nwords(en) >= 8 && keptShare(fx, en) < 0.25) res = { verdict: "HIDE", reason: "correction replaced the whole sentence" };
         // a correction much longer than the original usually adds things he did not say in this piece
-        const nw = (t) => t.split(/\s+/).filter(Boolean).length;
-        if (res.verdict === "FIX" && nw(fx) > nw(en) * 1.4 + 4) res = { verdict: "HIDE", reason: "correction added too much" };
+        if (res.verdict === "FIX" && nwords(fx) > nwords(en) * 1.4 + 4) res = { verdict: "HIDE", reason: "correction added too much" };
         // a part may only have a few words swapped; a big rewrite of a part is not trusted
         if (res.verdict === "FIX" && part && keptShare(fx, en) < 0.35) res = { verdict: "HIDE", reason: "part was rewritten too much" };
       }
