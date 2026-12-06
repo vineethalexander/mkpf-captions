@@ -590,7 +590,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-k"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-l"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -985,7 +985,10 @@
         // a "correction" that shares almost nothing with the original is a different sentence (often a neighbour's)
         if (res.verdict === "FIX" && !part && !cont && nwords(en) >= 8 && keptShare(fx, en) < 0.25) res = { verdict: "HIDE", reason: "correction replaced the whole sentence" };
         // a correction much longer than the original usually adds things he did not say in this piece
-        if (res.verdict === "FIX" && nwords(fx) > nwords(en) * 1.4 + 4) res = { verdict: "HIDE", reason: "correction added too much" };
+        // a correction much longer than the original usually adds things he did not say in this piece.
+        // For a short piece (a few words that finish the sentence) show it as it was rather than leave a gap.
+        if (res.verdict === "FIX" && nwords(fx) > nwords(en) * 1.4 + 4)
+          res = nwords(en) <= 4 ? { verdict: "OK", show: en, note: "short piece kept (correction added too much)" } : { verdict: "HIDE", reason: "correction added too much" };
         // a part may only have a few words swapped; a big rewrite of a part is not trusted
         if (res.verdict === "FIX" && part && keptShare(fx, en) < 0.35) res = { verdict: "HIDE", reason: "part was rewritten too much" };
       }
