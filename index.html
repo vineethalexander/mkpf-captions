@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-a"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-b"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -1292,8 +1292,10 @@
   setInterval(() => { if (running && runStart && Date.now() - Math.max(lastSpeech, runStart) > IDLE_PAUSE_MS) {
     stop(); const msg = () => setStatus("Paused – no speech for 10 min (press Space to resume)", "err");
     msg(); setTimeout(() => { if (!running) msg(); }, 5000); } }, 15000); // shown again after the transcript-saved message
-  // safety: if captions were left running (forgot to pause), pause automatically after 2 h 15 min
-  setInterval(() => { if (running && runStart && Date.now() - runStart > 135 * 60 * 1000) { stop(); setStatus("Paused automatically (running over 2 hours)"); } }, 60000);
+  // safety: if captions were left running (forgot to pause), pause automatically after 1 h 45 min
+  setInterval(() => { if (running && runStart && Date.now() - runStart > 105 * 60 * 1000) { stop();
+    const msg = () => setStatus("Paused automatically (running 1 h 45 min – press Space to resume)", "err");
+    msg(); setTimeout(() => { if (!running) msg(); }, 5000); } }, 60000);
   $("clearBtn").onclick = () => { finalText = ""; partialText = ""; dispQ = []; render(); };
   $("toggle").onclick = () => togglePanel();
   document.addEventListener("keydown", (e) => {
