@@ -584,7 +584,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-e"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-06-f"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -1003,7 +1003,8 @@
       const it = dispQ[0], now = Date.now();
       const isCont = /[,;:—–]["”’)]*$/.test(lastShown); // continues the sentence already on top
       // behind by more than ~6 s: catch up, but still give every sentence at least 1.5 s on top (no flashing)
-      const hold = now - it.at > 6000 ? Math.min(curHold, 2000) : curHold;
+      const behind = now - it.at; // catch up harder the further behind we are (never more than ~10 s behind)
+      const hold = behind > 10000 ? Math.min(curHold, 1200) : behind > 6000 ? Math.min(curHold, 2000) : curHold;
       if (isCont || now >= curStart + hold) {
         dispQ.shift(); finalText += " " + it.t; lastShown = it.t;
         chkStats.maxBehind = Math.max(chkStats.maxBehind || 0, now - it.at);
