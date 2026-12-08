@@ -595,7 +595,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-06-q"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-08-a"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -776,6 +776,8 @@
     // split into sentences
     let sents = all.replace(/\s+…(?=\s|$)/g, "…").match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g) || [all];
     sents = sents.map((s) => s.trim()).filter(Boolean);
+    // "Amen. Amen. Praise the Lord." in a row: keep only the first
+    sents = sents.filter((s, i) => !(i > 0 && isFiller(s) && isFiller(sents[i - 1])));
     // blocked words: a sentence containing one is never shown (still kept in the transcript for review)
     sents = sents.filter((s) => { if (!BLOCKED_RE.test(s)) return true; if (/[.!?]["”’)]*$/.test(s)) blockedSeen.add(s); return false; });
     if (!sents.length) { $("captions").innerHTML = ""; return; }
@@ -837,6 +839,13 @@
     // "Psalm 118, verse 22" → "Psalm 118:22"
     t = t.replace(/\b([A-Z][a-z]+)\s+(\d+),?\s+verses?\s+(\d+)(?:\s*(?:to|through|–|-)\s*(\d+))?/g, (m, b, c, v, v2) => b + " " + c + ":" + v + (v2 ? "–" + v2 : ""));
     return t;
+  }
+  // ---------- short responses ("Amen", "Praise the Lord", "Hallelujah"…): shown once, not repeated ----------
+  const FILLER_WORDS = new Set(["amen", "hallelujah", "halleluiah", "alleluia", "praise", "the", "lord", "god", "jesus", "thank", "thanks", "you", "glory", "to", "be"]);
+  const FILLER_KEYS = new Set(["amen", "hallelujah", "halleluiah", "alleluia", "praise", "thank", "thanks", "glory"]);
+  function isFiller(t) {
+    const w = (t || "").toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
+    return w.length > 0 && w.length <= 8 && w.every((x) => FILLER_WORDS.has(x)) && w.some((x) => FILLER_KEYS.has(x));
   }
   function applyFixes(text) {
     for (const line of $("fixes").value.split("\n")) {
@@ -1029,8 +1038,20 @@
     }
     return res;
   }
-  function queueSentence(en, part) {
+  // a run of short responses ("Amen", "Praise the Lord"…) shows only the first one
+  let lastQueuedFiller = false, lastQueuedAt = 0;
+  function showDirect(en, filler) { // shown without a Claude check (nothing to check), in spoken order
+    const seq = chkSeq++; chkDone.set(seq, { verdict: "OK", show: en, filler }); flushChecked(); }
+  function queueSentence(en, part, english) {
     en = part ? en.replace(/\s+/g, " ").trim() : endPunct(en); if (!en || !/\p{L}/u.test(en)) return; // nothing but punctuation – skip
+    const now = Date.now();
+    if (!part && isFiller(en)) {
+      if (lastQueuedFiller && now - lastQueuedAt < 20000) { chkStats.fillerSkipped = (chkStats.fillerSkipped || 0) + 1; lastQueuedAt = now; return; }
+      lastQueuedFiller = true; lastQueuedAt = now; showDirect(en, true); return;
+    }
+    lastQueuedFiller = false; lastQueuedAt = now;
+    // spoken in English (e.g. a Bible verse read in English): show as heard – there is no translation to check
+    if (english) { chkStats.english = (chkStats.english || 0) + 1; showDirect(en, false); return; }
     // a bare reference piece like "verse 7." or "chapter 13," – numbers Soniox heard; show it as it is
     if (/^(and |in |of )?(verses?|chapters?)\s+\d+([-–]\d+)?["”’)]*[.,;:]?$/i.test(en.trim())) {
       const seq0 = chkSeq++; chkDone.set(seq0, { verdict: "OK", show: en }); flushChecked(); return; }
@@ -1049,7 +1070,7 @@
   function flushChecked() { // results go on screen in the order the sentences were spoken
     while (chkDone.has(chkNext)) {
       const r = chkDone.get(chkNext); chkDone.delete(chkNext); chkNext++;
-      if (r.show) { shownTail.push(r.show); if (shownTail.length > 3) shownTail.shift(); dispQ.push({ t: r.show, at: Date.now() }); }
+      if (r.show) { shownTail.push(r.show); if (shownTail.length > 3) shownTail.shift(); dispQ.push({ t: r.show, at: Date.now(), filler: r.filler }); }
       else if (!r.part && /[,;:—–]["”’)]*$/.test(shownTail[shownTail.length - 1] || "")) {
         // the end of a long sentence was not shown: close the open part with "…" so the next sentence starts afresh
         shownTail.push("…"); dispQ.push({ t: "…", at: Date.now() }); }
@@ -1077,6 +1098,8 @@
         if (dispQ[0].t === "…") dispQ.shift();
         lastShown = ""; if (!dispQ.length) break;
       }
+      // a short response ("Amen") waiting while we are behind is dropped – real sentences go first
+      if (dispQ.length > 1 && dispQ[0].filler && now - dispQ[0].at > 2000) { dispQ.shift(); chkStats.dropped = (chkStats.dropped || 0) + 1; continue; }
       const it = dispQ[0];
       const isCont = /[,;:—–]["”’)]*$/.test(lastShown); // continues the sentence already on top
       // falling behind: shorten the reading time (still at least 1.5 s on top, no flashing); over 6 s old is skipped above
@@ -1088,7 +1111,7 @@
         // a long sentence that grew: give readers time from the moment its LAST part appeared
         if (isCont) { curText += " " + it.t; curStart = now; curHold = holdFor(curText); }
         else { if (curStart && now - curStart < 1800) chkStats.short = (chkStats.short || 0) + 1;
-          curStart = now; curText = it.t; curHold = holdFor(it.t); }
+          curStart = now; curText = it.t; curHold = it.filler ? Math.min(holdFor(it.t), 1200) : holdFor(it.t); }
         render();
       } else { pumpTimer = setTimeout(pump, curStart + hold - now + 20); return; }
     }
@@ -1106,6 +1129,20 @@
     if (enBuf.trim()) enBufTimer = setTimeout(flushEnBuf, /[,;:—–-]["”’)]*\s*$/.test(enBuf) ? 4000 : 2000);
   }
   function flushEnBuf() { clearTimeout(enBufTimer); if (enBuf.trim()) queueSentence(enBuf); enBuf = ""; }
+  // speech that was already in English (Soniox does not translate it): split into sentences and show as heard
+  // Only a whole stretch of English is shown; English words inside a Malayalam sentence ("BMW", "UK") are left to the translation.
+  let engBuf = "", engTimer = null, segMl = false;
+  function addToEngBuf(text) {
+    engBuf += text; clearTimeout(engTimer);
+    if (engBuf.trim()) engTimer = setTimeout(flushEngBuf, 2500); // he paused: show what we have
+  }
+  function flushEngBuf() {
+    clearTimeout(engTimer); const t = engBuf.trim(); engBuf = "";
+    if (!t || segMl) return; // mixed with Malayalam: the translation already covers it
+    if (t.split(/\s+/).length < 3 && !isFiller(t)) return; // a stray English word or two – leave it
+    if (!checkActive) { finalText += " " + endPunct(t); render(); return; }
+    (t.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g) || [t]).forEach((x) => queueSentence(x, false, true));
+  }
   $("checkTest").onclick = async () => {
     if (!$("claudeKey").value.trim()) { $("chkHint").textContent = "Paste the Claude API key first."; return; }
     store.set("claudeKey", $("claudeKey").value.trim());
@@ -1234,7 +1271,7 @@
       let partial = "";
       const minConf = parseFloat($("unsure").value) || 0;
       for (const t of msg.tokens) {
-        if (t.text === "<end>" || t.text === "<fin>") { if (t.is_final) { logMl += "\n"; if (mlSeg) mlSeg += " "; } continue; }
+        if (t.text === "<end>" || t.text === "<fin>") { if (t.is_final) { logMl += "\n"; if (mlSeg) mlSeg += " "; flushEngBuf(); segMl = false; } continue; }
         if (t.translation_status === "translation") {
           if (t.is_final && mlSeg) { mlForEn += mlSeg; mlSeg = ""; } // Soniox translates segment by segment: this Malayalam is the source
           const clear = !minConf || recentConf() >= minConf;
@@ -1244,8 +1281,14 @@
             else if (!hiding) { hiding = true; confStats.hidden++; logEn += " [unclear – not shown] "; if (checkActive) { enBuf = ""; clearTimeout(enBufTimer); } }
           } else if (clear && !checkActive) partial += t.text; // with Claude check on, nothing unchecked is shown
         } else {
+          // already spoken in English (Soniox leaves it untranslated): show it as it was said
+          const eng = t.translation_status === "none";
+          if (!eng && t.is_final && /[\u0D00-\u0D7F]/.test(t.text)) segMl = true; // this stretch is Malayalam
+          if (eng && (!minConf || recentConf() >= minConf)) {
+            if (t.is_final) { logEn += t.text; addToEngBuf(t.text); }
+          }
           if (t.is_final) {
-            logMl += t.text; mlSeg += t.text; lastAct = Date.now(); if (t.text.trim()) lastSpeech = lastAct;
+            logMl += t.text; if (!eng) mlSeg += t.text; lastAct = Date.now(); if (t.text.trim()) lastSpeech = lastAct;
             if (typeof t.confidence === "number" && t.text.trim()) { confs.push(t.confidence); if (confs.length > 25) confs.shift();
               confStats.n++; confStats.sum += t.confidence; if (confs.length >= 10) confStats.low = Math.min(confStats.low, recentConf()); }
             else if (t.text.trim()) confStats.noConf++;
@@ -1273,8 +1316,8 @@
     stream = null;
     $("startBtn").textContent = "Start captions"; $("startBtn").classList.remove("stop");
     $("barStart").textContent = "Resume (Space)"; $("barStart").classList.remove("pause"); runStart = 0; $("timer").textContent = ""; wake();
-    if (checkActive) { partialText = ""; setTimeout(flushEnBuf, 1500); } // last words arrive after the pause
-    else if (partialText) { finalText += partialText; partialText = ""; render(); }
+    if (checkActive) { partialText = ""; setTimeout(() => { flushEnBuf(); flushEngBuf(); }, 1500); } // last words arrive after the pause
+    else { if (partialText) { finalText += partialText; partialText = ""; render(); } setTimeout(flushEngBuf, 1500); }
     setStatus("Paused");
     setTimeout(saveTranscript, 1800);
     startPreview();
@@ -1324,7 +1367,7 @@
       "=== CLAUDE CHECK ===\n" + (chkStats.n ? "On. ENGLISH above is Soniox's version; the screen showed Claude's corrections below and left out hidden/skipped sentences.\n" +
         chkStats.n + " checked – " + chkStats.ok + " OK, " + chkStats.fixed + " corrected, " + chkStats.hidden + " hidden, " +
         chkStats.timeout + " too slow, " + chkStats.error + " errors" + (chkStats.parts ? " (" + chkStats.parts + " were parts of long sentences)" : "") + ". Screen: longest behind " +
-        ((chkStats.maxBehind || 0) / 1000).toFixed(1) + " s, sentences on top for under 1.8 s: " + (chkStats.short || 0) + ", skipped to catch up: " + (chkStats.dropped || 0) + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
+        ((chkStats.maxBehind || 0) / 1000).toFixed(1) + " s, sentences on top for under 1.8 s: " + (chkStats.short || 0) + ", skipped to catch up: " + (chkStats.dropped || 0) + ", repeated Amen/Praise the Lord left out: " + (chkStats.fillerSkipped || 0) + ", English speech shown as heard: " + (chkStats.english || 0) + ". Average " + (chkStats.ms / chkStats.n / 1000).toFixed(2) + " s, slowest " +
         (chkStats.maxMs / 1000).toFixed(2) + " s, skip after " + $("checkWait").value / 1000 + " s. Cost ≈ $" + chkStats.cost.toFixed(4) + "\n" +
         (chkLog.length ? chkLog.join("\n") : "no changes") : "off") + "\n\n" +
       "=== WORD LIST USED ===\n" + (ctxInfo || "not started in this page") + "\n\n" + $("terms").value.trim() + "\n";
