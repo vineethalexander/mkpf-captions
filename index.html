@@ -1198,7 +1198,6 @@
     ctxInfo = tt.length + " words sent to Soniox – extra lists: " + (groups.length ? groups.join(", ") : "none");
     const notes = $("notes").value.trim();
     return {
-      api_key: key,
       model: MODEL,
       audio_format: "auto",
       language_hints: ["ml", "en"],
@@ -1249,7 +1248,7 @@
   function connect(key) {
     clearTimeout(retryTimer);
     setStatus("Connecting…");
-    ws = new WebSocket(WS_URL);
+    ws = new WebSocket(WS_URL, ["soniox-api-key", key]); // key sent with the connection (Soniox change, required from 15 Jan 2027)
     ws.onopen = () => {
       ws.send(JSON.stringify(buildConfig(key)));
       const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus"
