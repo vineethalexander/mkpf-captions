@@ -599,7 +599,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-13-a"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-13-b"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -634,7 +634,7 @@
   const DEFAULT_FIXES = ["Canaan's wedding = the wedding at Cana", "Orthampile = Northampton", "North Hampton = Northampton",
     "Meecha = Micah", "Meekha = Micah", "Micha = Micah", "issue of bloodshed = issue of blood", "Yashaya = Isaiah", "Yeshaya = Isaiah",
     "praise week = thanksgiving offering", "Mithyan = Midian", "Ephail = Ephah", "blood furrow = covering of the blood", "Muttanad = ram",
-    "Eliel = Elijah", "Bathesa = Bethesda", "North Ham = Northampton"].join("\n"); // personal fixes live in the private repo
+    "Eliel = Elijah", "Bathesa = Bethesda", "North Ham = Northampton", "Northamp = Northampton"].join("\n"); // personal fixes live in the private repo
   if (store.get("fixesv", "") !== "2") { store.set("fixes", DEFAULT_FIXES); store.set("fixesv", "2"); }
   $("fixes").value = store.get("fixes", DEFAULT_FIXES);
   $("fixes").addEventListener("change", () => { store.set("fixes", $("fixes").value); render(); });
