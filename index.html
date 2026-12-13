@@ -551,6 +551,10 @@
       "സരളവൃക്ഷം = the fir tree", "പുന്ന = the box tree",
       "മിദ്യാൻ = Midian", "മിഥ്യാൻ = Midian", "ഏഫാ = Ephah", "കേദാർ = Kedar", "നെബായോത്ത് = Nebaioth", "നെബോയിലെ മുട്ടാടുകൾ = the rams of Nebaioth",
       "രെഹോബോത്ത് = Rehoboth", "രഹബോത്ത് = Rehoboth", "ഏശെക്ക് = Esek", "സിത്നാ = Sitnah",
+      // 13 Dec: Elijah & the widow of Zarephath, pool of Bethesda
+      "ഏലിയാവ് = Elijah", "ഏലീശ = Elisha", "സറാഫാത്ത് = Zarephath", "സറാഹത്ത് = Zarephath", "സറാത്ത് = Zarephath",
+      "ക്ഷാമം = famine", "കെരീത്ത് തോട് = the brook Cherith", "ബേഥെസ്ദാ കുളം = the pool of Bethesda", "ക്ഷയരോഗി = person with tuberculosis",
+      "ഉപദേശി = preacher", "വട = vada", "അന്വേഷണം പറഞ്ഞു = sent regards", "കള്ളവണ്ടി കയറി = travelled illegally",
     ]},
     { name: "Bible people & places", terms: [
       "കയീൻ = Cain", "ഹാബേൽ = Abel", "ശേത്ത് = Seth", "ഹാനോക്ക് = Enoch", "മെഥൂശലഹ് = Methuselah",
@@ -595,7 +599,7 @@
     ]},
   ];
 
-  const BUILD = "2026-12-08-a"; // Claude changes this on every publish (used by Auto-update)
+  const BUILD = "2026-12-13-a"; // Claude changes this on every publish (used by Auto-update)
   // ---------- CLAUDE OVERRIDES ----------
   // Claude edits this block when you ask for a change in chat. When "version" changes,
   // these values replace whatever is saved in Chrome, the next time the page is refreshed.
@@ -629,7 +633,8 @@
   $("size").value = store.get("size", "88");
   const DEFAULT_FIXES = ["Canaan's wedding = the wedding at Cana", "Orthampile = Northampton", "North Hampton = Northampton",
     "Meecha = Micah", "Meekha = Micah", "Micha = Micah", "issue of bloodshed = issue of blood", "Yashaya = Isaiah", "Yeshaya = Isaiah",
-    "praise week = thanksgiving offering", "Mithyan = Midian", "Ephail = Ephah", "blood furrow = covering of the blood", "Muttanad = ram"].join("\n"); // personal fixes live in the private repo
+    "praise week = thanksgiving offering", "Mithyan = Midian", "Ephail = Ephah", "blood furrow = covering of the blood", "Muttanad = ram",
+    "Eliel = Elijah", "Bathesa = Bethesda", "North Ham = Northampton"].join("\n"); // personal fixes live in the private repo
   if (store.get("fixesv", "") !== "2") { store.set("fixes", DEFAULT_FIXES); store.set("fixesv", "2"); }
   $("fixes").value = store.get("fixes", DEFAULT_FIXES);
   $("fixes").addEventListener("change", () => { store.set("fixes", $("fixes").value); render(); });
