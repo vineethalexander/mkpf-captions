@@ -140,7 +140,8 @@
   <label>Audio input (choose the mixer)</label>
   <select id="device"></select>
   <div id="meter"><div></div></div>
-  <div class="hint">The green bar should move when someone speaks. Plug the mixer in first – it appears in this list automatically (often called "USB Audio CODEC").</div>
+  <div class="hint" id="mixerHint"></div>
+  <div class="hint">The green bar should move when someone speaks. When the mixer is plugged in it is chosen automatically (often called "USB Audio CODEC"). To use the laptop mic instead, pick it here – that choice lasts until the page is closed.</div>
 
   <div class="row">
     <div>
@@ -721,12 +722,36 @@
     } catch (e) { setStatus("Microphone permission needed", "err"); }
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
     const saved = store.get("device", "");
+    const keep = running ? $("device").value : "";   // never swap the mic under live captions
+    const mixer = findMixer(devs);
     $("device").innerHTML = devs.map((d, i) =>
-      `<option value="${d.deviceId}">${d.label || "Input " + (i + 1)}</option>`).join("");
-    if (devs.some((d) => d.deviceId === saved)) $("device").value = saved;
+      `<option value="${d.deviceId}">${d.label || "Input " + (i + 1)}${mixer && d.deviceId === mixer.deviceId ? " – mixer (chosen automatically)" : ""}</option>`).join("");
+    let pick = "";
+    if (keep && devs.some((d) => d.deviceId === keep)) pick = keep;
+    else if (mixer && !sessionStorage.getItem("mkpf.notMixer")) pick = mixer.deviceId;   // mixer is the default whenever it is plugged in
+    else if (devs.some((d) => d.deviceId === saved)) pick = saved;
+    if (pick) $("device").value = pick;
+    $("mixerHint").textContent = mixer
+      ? (pick === mixer.deviceId ? "Mixer found and chosen automatically." : "Mixer found – laptop mic chosen by hand for this session. Pick the mixer above to switch back.")
+      : "No mixer plugged in – using the laptop mic. Plug the mixer in and it is chosen automatically.";
     startPreview();
   }
-  $("device").addEventListener("change", () => { store.set("device", $("device").value); startPreview(); });
+  // A USB mixer / audio interface, not the laptop's own mic or a virtual device.
+  function findMixer(devs) {
+    const yes = /usb|codec|mixer|interface|behringer|yamaha|soundcraft|focusrite|xenyx|allen|mackie|presonus|tascam|zoom h/i;
+    const no = /virtual|emeet|microphone array|built-?in|internal|realtek|webcam|camera|iphone|headset|airpods|bluetooth|hands-free/i;
+    const real = devs.filter((d) => d.deviceId !== "default" && d.deviceId !== "communications" && !/^(default|communications) - /i.test(d.label));
+    return real.find((d) => yes.test(d.label) && !no.test(d.label)) || null;
+  }
+  $("device").addEventListener("change", () => {
+    store.set("device", $("device").value);
+    const opt = $("device").selectedOptions[0];
+    const isMixer = opt && / – mixer \(chosen automatically\)$/.test(opt.textContent);
+    const hasMixer = [...$("device").options].some((o) => / – mixer \(chosen automatically\)$/.test(o.textContent));
+    if (hasMixer && !isMixer) sessionStorage.setItem("mkpf.notMixer", "1"); else sessionStorage.removeItem("mkpf.notMixer");
+    $("mixerHint").textContent = hasMixer ? (isMixer ? "Mixer chosen." : "Mixer found – laptop mic chosen by hand for this session. Pick the mixer above to switch back.") : "";
+    startPreview();
+  });
   navigator.mediaDevices.addEventListener("devicechange", listDevices);
 
   function audioConstraints() {
